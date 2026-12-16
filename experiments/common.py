@@ -10,7 +10,11 @@ NETWORKS = ROOT / "experiments" / "savedNetworks"  # trained agent weights (.pt)
 RESULTS = ROOT / "experiments" / "savedResults"  # numerical results (.npz)
 FIGURES = ROOT / "docs" / "media"  # figures used in the docs
 
-DEFAULT_DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+# Training uses the GPU: the replay updates are large batches (GPU ~1.2-1.4x faster per hand).
+# Playing uses the CPU: choosing a play is a batch of a few options, where the GPU's
+# launch and transfer overhead makes it slower (~0.8x). See benchmarks/.
+TRAIN_DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+PLAY_DEVICE = "cpu"
 
 
 def ensure_dirs() -> None:

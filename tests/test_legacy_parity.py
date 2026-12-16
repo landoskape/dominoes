@@ -42,11 +42,16 @@ class TestRuleGames(unittest.TestCase):
         np.testing.assert_array_equal([h.score for h in hands], recorded["score"])
 
 
+def basic_value_records(records: dict) -> dict:
+    """Only the basic value agents: line value agents changed line feature 2 in Dec 2026, so they no longer match."""
+    return {name: rec for name, rec in records.items() if "basicValueAgent" in name}
+
+
 class TestValueAgents(unittest.TestCase):
-    """Converted trained weights give the same network outputs and the same games."""
+    """Converted trained weights (basic value agents) give the same network outputs and the same games."""
 
     def test_network_outputs(self):
-        for file_name, rec in legacy()["value"].items():
+        for file_name, rec in basic_value_records(legacy()["value"]).items():
             with self.subTest(weights=file_name):
                 agent = legacy_agent(file_name)
                 for decision in rec["decisions"]:
@@ -57,7 +62,7 @@ class TestValueAgents(unittest.TestCase):
 
     def test_simulated_inputs(self):
         """Value inputs built for each candidate play match the recorded ones."""
-        for file_name, rec in legacy()["value"].items():
+        for file_name, rec in basic_value_records(legacy()["value"]).items():
             with self.subTest(weights=file_name):
                 agent = legacy_agent(file_name)
                 recorded_inputs = []
@@ -74,10 +79,10 @@ class TestValueAgents(unittest.TestCase):
                 for new, old in zip(recorded_inputs, expected):
                     old = tuple(old) if isinstance(old, list) else (old,)
                     for a, b in zip(new, old, strict=True):
-                        torch.testing.assert_close(a, b, rtol=0, atol=1e-9)
+                        torch.testing.assert_close(torch.from_numpy(a), b, rtol=0, atol=1e-9)
 
     def test_games(self):
-        for file_name, rec in legacy()["value"].items():
+        for file_name, rec in basic_value_records(legacy()["value"]).items():
             with self.subTest(weights=file_name):
                 agent = legacy_agent(file_name)
                 hands = replay_game([agent, PersistentLineAgent, DoubleAgent, GreedyAgent], rec["game"])
@@ -89,6 +94,8 @@ class TestLearning(unittest.TestCase):
 
     def test_td_learning(self):
         for kind, rec in legacy()["learning"].items():
+            if kind != "basic":
+                continue  # line value agents changed line feature 2 in Dec 2026
             with self.subTest(agent=kind):
                 agent = legacy_agent(rec["weights"], learning=True)
                 agent.set_replay(False)

@@ -5,18 +5,31 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import torch
 from fastapi.testclient import TestClient
 
+from dominoes.agents import LineValueAgent
 from dominoes.app import create_app
-
-from helpers import SAVED_NETWORKS
 
 
 class TestApp(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.games = Path(self.tmp.name)
-        self.client = TestClient(create_app(SAVED_NETWORKS, "trainValueAgent_lineValueAgent_against_doubleAgent.pt", self.games))
+        self.games = Path(self.tmp.name) / "games"
+        # a freshly initialised line value agent, plus a copy saved as if before the Dec 2026
+        # line feature change, which the app should leave out
+        agents_dir = Path(self.tmp.name) / "agents"
+        agents_dir.mkdir()
+        torch.manual_seed(0)
+        path = LineValueAgent(4, 9).save(agents_dir / "lineValueAgent")
+        saved = torch.load(path)
+        del saved["parameters"]["line_feature_version"]
+        torch.save(saved, agents_dir / "oldLineValueAgent.pt")
+        self.client = TestClient(create_app(agents_dir, "*.pt", self.games))
+
+    def test_offers_only_loadable_agents(self):
+        config = self.client.get("/api/config").json()
+        self.assertEqual([a["name"] for a in config["trained_agents"]], ["lineValueAgent"])
 
     def tearDown(self):
         self.tmp.cleanup()

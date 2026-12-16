@@ -10,7 +10,13 @@ python experiments/<script>.py --help
 Outputs go to `experiments/savedNetworks` (trained agents, `.pt`),
 `experiments/savedResults` (numbers, `.npz`) and `docs/media` (figures). Pass
 `--nosave` to skip saving and `--noshow` to skip opening the figure. All
-scripts take `--seed` for reproducible runs and `--device` (CUDA if available).
+scripts take `--seed` for reproducible runs and `--device`. Training defaults
+to CUDA when available and leagues to the CPU (`TRAIN_DEVICE` and `PLAY_DEVICE`
+in [common.py](common.py)): agents choose a play by scoring a few options at
+once, which the GPU does more slowly than the CPU.
+
+Line value agents need training with the current code before the league and
+table-position scripts can use them (see the top-level README).
 
 ## [run_league.py](run_league.py) — ELO ratings
 Plays many random tables in a league and estimates an ELO rating for each

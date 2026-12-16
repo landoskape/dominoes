@@ -17,7 +17,7 @@ import numpy as np
 from dominoes import DominoGame, load_agent
 from dominoes.agents import DominoAgent, DoubleAgent, PersistentLineAgent
 
-from common import DEFAULT_DEVICE, FIGURES, ensure_dirs, weights_path
+from common import PLAY_DEVICE, FIGURES, ensure_dirs, weights_path
 
 
 def main():
@@ -25,9 +25,11 @@ def main():
     parser.add_argument("--num-players", type=int, default=4)
     parser.add_argument("--highest", type=int, default=9)
     parser.add_argument("--rounds", type=int, default=1000, help="hands played per strong agent")
-    parser.add_argument("--weights", default="trainValueAgent_lineValueAgent_against_doubleAgent", help="trained line-value agent to include")
+    parser.add_argument(
+        "--weights", default="trainValueAgent_lineValueAgent_withReplay_against_doubleAgent", help="trained line-value agent to include"
+    )
     parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--device", default=DEFAULT_DEVICE)
+    parser.add_argument("--device", default=PLAY_DEVICE)
     parser.add_argument("--nosave", action="store_true")
     parser.add_argument("--noshow", action="store_true")
     args = parser.parse_args()

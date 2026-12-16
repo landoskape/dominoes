@@ -6,7 +6,20 @@ import numpy as np
 import torch
 
 from .agents import AGENTS
-from .agents.value import ValueAgent
+from .agents.value import LineValueAgent, ValueAgent
+
+
+def incompatibility(saved: dict) -> str | None:
+    """Why a saved agent (as read by ``torch.load``) can't be loaded by this version, or None if it can."""
+    cls = AGENTS[saved["agent"]]
+    if issubclass(cls, LineValueAgent):
+        version = saved["parameters"].get("line_feature_version", 1)
+        if version != cls.line_feature_version:
+            return (
+                f"it was trained with line feature version {version}, but {cls.__name__} now computes version "
+                f"{cls.line_feature_version} (see LineValueAgent.line_feature_version); retrain it"
+            )
+    return None
 
 
 def load_agent(path: str | Path, device: str = "cpu", rng: np.random.Generator | None = None, learning: bool = False) -> ValueAgent:
@@ -28,8 +41,17 @@ def load_agent(path: str | Path, device: str = "cpu", rng: np.random.Generator |
     -------
     ValueAgent
         The agent, with its saved settings and weights.
+
+    Raises
+    ------
+    ValueError
+        If the file was saved by a version whose agent inputs differ from this
+        one (see :func:`incompatibility`).
     """
     saved = torch.load(path, map_location=device)
+    problem = incompatibility(saved)
+    if problem is not None:
+        raise ValueError(f"can't load {path}: {problem}")
     prms = dict(saved["parameters"])
     cls = AGENTS[saved["agent"]]
     agent = cls(

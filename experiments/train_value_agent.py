@@ -23,7 +23,7 @@ import torch
 from dominoes import DominoGame
 from dominoes.agents import AGENTS, ValueAgent
 
-from common import DEFAULT_DEVICE, FIGURES, NETWORKS, RESULTS, ensure_dirs
+from common import TRAIN_DEVICE, FIGURES, NETWORKS, RESULTS, ensure_dirs
 
 VALUE_AGENTS = [name for name, cls in AGENTS.items() if issubclass(cls, ValueAgent) and cls is not ValueAgent]
 
@@ -58,7 +58,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=None, help="hands per game (default: highest + 1)")
     parser.add_argument("--fixed-seats", action="store_true", help="don't shuffle seats each hand")
     parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--device", default=DEFAULT_DEVICE)
+    parser.add_argument("--device", default=TRAIN_DEVICE)
     parser.add_argument("--name", default=None, help="output name (default built from the settings)")
     parser.add_argument("--nosave", action="store_true")
     parser.add_argument("--noshow", action="store_true")

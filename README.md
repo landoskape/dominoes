@@ -44,7 +44,7 @@ print(game.score)  # pips left at the end of each hand; low total wins
 print(game.total_score, game.winner)
 
 # a trained TD(lambda) agent (see "Trained agents" below)
-agent = dominoes.load_agent("experiments/savedNetworks/trainValueAgent_lineValueAgent_against_doubleAgent.pt")
+agent = dominoes.load_agent("experiments/savedNetworks/trainValueAgent_lineValueAgent_withReplay_against_doubleAgent.pt")
 
 # an ELO league
 league = dominoes.League(highest=9, num_players=4)
@@ -90,16 +90,29 @@ played may not be the one they suggested.
 | `experiments/` | scripts for the analyses in the docs (see [experiments/README.md](experiments/README.md)) |
 | `scripts/convert_legacy_weights.py` | converts weights saved by the pre-2026 code |
 | `tests/` | tests, including exact comparisons with the pre-refactor code |
+| `benchmarks/` | speed comparisons of the hot paths with their earlier versions, on CPU and GPU |
 | `archive/` | the pointer-network work, which now lives in its own repository |
 
 ## Trained agents
 
 Trained weights are not in git. They live in `experiments/savedNetworks`, are
 written by `experiments/train_value_agent.py`, and load with
-`dominoes.load_agent`. Weights saved by the old code (`.npy`) convert with:
+`dominoes.load_agent`. To train the line value agent used in the examples:
 
 ```
-python scripts/convert_legacy_weights.py experiments/savedNetworks/trainValueAgent_*.npy
+python experiments/train_value_agent.py --agent lineValueAgent --opponents doubleAgent --games 3000
+```
+
+Training runs on the GPU when there is one; playing (leagues, the advisor)
+runs on the CPU, which is faster for choosing one play at a time (see
+`experiments/common.py` and `benchmarks/`).
+
+Line value agents trained before December 2026 can't be loaded: line feature
+2 changed (see `LineValueAgent.line_feature_version`), so they need
+retraining. Basic value agents saved by the old code (`.npy`) still convert with:
+
+```
+python scripts/convert_legacy_weights.py experiments/savedNetworks/trainValueAgent_basicValueAgent_*.npy
 ```
 
 ## Tests

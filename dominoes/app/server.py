@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from ..agents import AGENTS
 from ..agents.base import DominoAgent
 from ..agents.value import ValueAgent
-from ..io import load_agent
+from ..io import incompatibility, load_agent
 from ..live import DUMMY, IllegalMove, LiveHand, default_hand_sizes, domino_index, lower_is_better
 
 STATIC = Path(__file__).parent / "static"
@@ -40,10 +40,17 @@ class SavedAgent:
 
 
 def find_saved_agents(directory: Path, pattern: str) -> dict[str, SavedAgent]:
-    """Trained value agents in ``directory`` matching ``pattern``, keyed by file stem."""
+    """Trained value agents in ``directory`` matching ``pattern``, keyed by file stem.
+
+    Files saved by an incompatible version are left out, with a note on the console.
+    """
     found = {}
     for path in sorted(directory.glob(pattern)):
         saved = torch.load(path, map_location="cpu")
+        problem = incompatibility(saved)
+        if problem is not None:
+            print(f"Not offering {path.name}: {problem}")
+            continue
         found[path.stem] = SavedAgent(path, saved["agent"], saved["parameters"]["num_players"], saved["parameters"]["highest"])
     return found
 

@@ -138,10 +138,11 @@ tensor. Like every [`DominoAgent`](../dominoes/agents/base.py),
 TD-lambda agents have a method called `process_game_state()` that is called by 
 the `game_state()` method when the [`DominoGame`](../dominoes/game.py) 
 object feeds the game state to each agent. For TD-lambda agents, this takes 
-each component of the game state and converts it to a binarized tensor 
-representation (the `state_vector()` method), then uses the additional method
-`value_input()` to package the tensor(s) that represent the input to the 
-value function (line value agents add a summary of the lines in their hand). 
+each component of the game state and converts it to a binarized numpy
+representation (the `state_array()` method), then uses the additional method
+`value_arrays()` to package the array(s) that represent the input to the 
+value function (line value agents add a summary of the lines in their hand),
+and `to_input()` moves them to the agent's device as tensors. 
 
 ### Measuring pre-state value estimates
 Every turn, the `DominoGame` object tells each agent to estimate the 
@@ -192,12 +193,13 @@ independent.
 
 ### Choosing a move
 On its turn, a value agent's `select_play()` gets the legal plays from
-`play_options()` and scores each one with `option_value_of()`. For each play,
+`play_options()` and scores them all with `option_values()`. For each play,
 this calls the engine handed over by the game, `engine(domino, location)`,
 which returns the `GameState` right after that play without changing the real
 game; the agent removes the dominoe from a copy of its hand (line value agents
-also update their lines), converts the simulated state into a network input,
-and runs the value network on it. The output is reduced to one number per play
+also update their lines) and converts the simulated state into network input
+arrays. The inputs for all plays are stacked and run through the value network
+in one batch. The output is reduced to one number per play
 (the first output for basic value agents, the mean of the outputs for line
 value agents). `make_choice()` then picks the play with the lowest predicted
 final score, or the highest predicted win probability when the agent was built

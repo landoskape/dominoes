@@ -24,7 +24,7 @@ import numpy as np
 from dominoes import League, load_agent
 from dominoes.agents import BestLineAgent, DominoAgent, DoubleAgent, GreedyAgent, PersistentLineAgent, StupidAgent
 
-from common import DEFAULT_DEVICE, FIGURES, RESULTS, ensure_dirs, final_estimate, weights_path
+from common import PLAY_DEVICE, FIGURES, RESULTS, ensure_dirs, final_estimate, weights_path
 
 # (label, function that adds `num` copies to the league and returns their indices)
 Group = tuple[str, Callable[[League, int], list[int]]]
@@ -98,11 +98,11 @@ def main():
     parser.add_argument(
         "--weights",
         nargs="+",
-        default=["trainValueAgent_lineValueAgent_against_doubleAgent"],
+        default=["trainValueAgent_lineValueAgent_withReplay_against_doubleAgent"],
         help="trained agents (.pt names in experiments/savedNetworks, or paths) for the line_value / value configs",
     )
     parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--device", default=DEFAULT_DEVICE)
+    parser.add_argument("--device", default=PLAY_DEVICE)
     parser.add_argument("--name", default=None, help="output file name (default: league_<config>)")
     parser.add_argument("--nosave", action="store_true")
     parser.add_argument("--noshow", action="store_true")

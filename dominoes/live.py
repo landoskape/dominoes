@@ -294,7 +294,7 @@ class LiveHand:
             def engine(domino, location):
                 return state.apply(domino, location, self.my_seat, self.dominoes).state
 
-            values = np.array([agent.option_value_of(int(d), int(loc), engine) for d, loc in zip(dominoes, locations)])
+            values = agent.option_values(locations, dominoes, engine)
         else:
             values = np.asarray(agent.option_value(locations, dominoes), dtype=float)
         choice = agent.make_choice(values)

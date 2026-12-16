@@ -5,6 +5,10 @@ The old ``saveAgentParameters`` wrote a pickled numpy array holding
 and writes ``.pt`` files that :func:`dominoes.load_agent` reads. Old files are
 left untouched.
 
+Only ``basicValueAgent`` weights can be converted. Line value agents now
+compute a different line feature 2 (see ``LineValueAgent.line_feature_version``),
+so their old weights don't fit and they need retraining.
+
 Usage::
 
     python scripts/convert_legacy_weights.py experiments/savedNetworks/trainValueAgent_*.npy
@@ -53,6 +57,9 @@ def convert(path: Path, out: Path | None = None) -> Path:
     Path
         The ``.pt`` file written.
     """
+    name = agent_name(path)
+    if name != "basicValueAgent":
+        raise ValueError(f"{path.name}: {name} weights can't be converted; line value agents changed their inputs and need retraining")
     legacy_prms, legacy_state, description = np.load(path, allow_pickle=True)
     unknown = set(legacy_prms) - set(PARAMETER_NAMES) - DROPPED
     if unknown:
@@ -67,7 +74,7 @@ def convert(path: Path, out: Path | None = None) -> Path:
     state_dict = {k.replace("ffLayer.", "ff_layer."): v.detach().cpu() for k, v in legacy_state.items()}
     out = path.with_suffix(".pt") if out is None else out
     torch.save(
-        dict(agent=agent_name(path), parameters=parameters, state_dict=state_dict, description=f"{description} (converted from {path.name})"),
+        dict(agent=name, parameters=parameters, state_dict=state_dict, description=f"{description} (converted from {path.name})"),
         out,
     )
     return out

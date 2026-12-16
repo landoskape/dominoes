@@ -39,30 +39,44 @@ def construct_lines(
     directions : list of list of int
         Direction of each domino in the matching line.
     """
-    hand = np.asarray(hand, dtype=int)
-    return _construct(dominoes, hand, dominoes[hand], int(available), [], [], max_length)
+    # Plain Python lists: the hand is ~10 dominoes, so numpy's per-call overhead
+    # would dominate (this is ~20x faster than the numpy version it replaced).
+    hand = [int(h) for h in hand]
+    ends = [(int(dominoes[h, 0]), int(dominoes[h, 1])) for h in hand]
+    used = [False] * len(hand)
+    sequences: Lines = []
+    directions: Lines = []
+    sequence: list[int] = []
+    direction: list[int] = []
 
+    def extend(open_value: int) -> None:
+        # depth-first search, sharing one sequence and backtracking
+        if max_length is not None and len(sequence) == max_length:
+            sequences.append(sequence.copy())
+            directions.append(direction.copy())
+            return
+        extended = False
+        for idx, (first, second) in enumerate(ends):
+            if used[idx] or (first != open_value and second != open_value):
+                continue
+            extended = True
+            used[idx] = True
+            sequence.append(hand[idx])
+            if first == open_value:
+                direction.append(0)
+                extend(second)
+                direction.pop()
+            if first != second and second == open_value:
+                direction.append(1)
+                extend(first)
+                direction.pop()
+            sequence.pop()
+            used[idx] = False
+        if not extended:
+            sequences.append(sequence.copy())
+            directions.append(direction.copy())
 
-def _construct(dominoes, hand, hand_values, available, sequence, direction, max_length):
-    if max_length is not None and len(sequence) == max_length:
-        return [sequence], [direction]
-
-    used = np.isin(hand, sequence)
-    possible = np.where(np.any(hand_values == available, axis=1) & ~used)[0]
-    if len(possible) == 0:
-        return [sequence], [direction]
-
-    sequences, directions = [], []
-    for idx in possible:
-        first, second = hand_values[idx]
-        if first == available:
-            s, d = _construct(dominoes, hand, hand_values, int(second), sequence + [int(hand[idx])], direction + [0], max_length)
-            sequences.extend(s)
-            directions.extend(d)
-        if first != second and second == available:
-            s, d = _construct(dominoes, hand, hand_values, int(first), sequence + [int(hand[idx])], direction + [1], max_length)
-            sequences.extend(s)
-            directions.extend(d)
+    extend(int(available))
     return sequences, directions
 
 

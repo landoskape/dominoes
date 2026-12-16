@@ -25,12 +25,13 @@ from .base import DominoAgent, GameEngine
 from .networks import LineRepresentationNetwork, LineRepresentationNetworkSmall, ValueNetwork
 
 ValueInput = tuple[torch.Tensor, ...]
+ValueArrays = tuple[npt.NDArray[np.float32], ...]
 
 
 class ValueAgent(DominoAgent):
     """Shared TD(lambda) machinery. Use a subclass.
 
-    Subclasses define :meth:`make_network` and :meth:`value_input`.
+    Subclasses define :meth:`make_network` and :meth:`value_arrays`.
 
     Parameters
     ----------
@@ -83,13 +84,17 @@ class ValueAgent(DominoAgent):
     def make_network(self) -> torch.nn.Module:
         raise NotImplementedError
 
-    def value_input(self, state_vector: torch.Tensor, hand: npt.NDArray[np.int_], line_sequence: list[list[int]] | None) -> ValueInput:
-        """Network input as a tuple of tensors, from the flat game-state vector and hand."""
+    def value_arrays(self, state_array: npt.NDArray[np.float32], hand: npt.NDArray[np.int_], line_sequence: list[list[int]] | None) -> ValueArrays:
+        """Network input as a tuple of numpy arrays, from the flat game-state vector and hand."""
         raise NotImplementedError
 
     def network_call(self, parts: ValueInput, with_batch: bool = False) -> torch.Tensor:
-        """Run the network on a value input (as returned by :meth:`value_input`)."""
+        """Run the network on a value input (see :meth:`to_input`)."""
         raise NotImplementedError
+
+    def to_input(self, arrays: ValueArrays) -> ValueInput:
+        """Move value arrays (one state, or a stacked batch) to the device as float tensors."""
+        return tuple(torch.from_numpy(np.ascontiguousarray(a, dtype=np.float32)).to(self.device) for a in arrays)
 
     def special_parameters(self):
         return dict(lam=self.lam, alpha=self.alpha, output_dim=self.output_dim, predict_score=self.predict_score)
@@ -104,7 +109,7 @@ class ValueAgent(DominoAgent):
         return True  # learn from every state, on every player's turn
 
     # ------------------------------------------------- state representation --
-    def state_vector(
+    def state_array(
         self,
         hand: npt.ArrayLike,
         played: list[int],
@@ -115,8 +120,8 @@ class ValueAgent(DominoAgent):
         didnt_play: npt.NDArray,
         turn_counter: npt.NDArray,
         dummy_playable: bool,
-    ) -> torch.Tensor:
-        """Flat game-state vector (egocentric arrays in, float tensor out)."""
+    ) -> npt.NDArray[np.float32]:
+        """Flat game-state vector (egocentric arrays in)."""
         binary_hand = np.zeros(self.num_dominoes)
         binary_hand[hand] = 1
         binary_played = np.zeros(self.num_dominoes)
@@ -128,10 +133,10 @@ class ValueAgent(DominoAgent):
         vector = np.concatenate(
             (binary_hand, binary_played, binary_line.flatten(), binary_dummy, hand_size, cant_play, didnt_play, turn_counter, [dummy_playable])
         )
-        return torch.tensor(vector).float().to(self.device)
+        return vector.astype(np.float32)
 
     def process_game_state(self) -> None:
-        vector = self.state_vector(
+        vector = self.state_array(
             self.hand,
             self.played,
             self.available,
@@ -142,15 +147,15 @@ class ValueAgent(DominoAgent):
             self.turn_counter,
             self.dummy_playable,
         )
-        self.current_input = self.value_input(vector, self.hand, self.current_lines())
+        self.current_input = self.to_input(self.value_arrays(vector, self.hand, self.current_lines()))
 
     def current_lines(self) -> list[list[int]] | None:
         """Lines the value input should describe right now (None if the agent ignores lines)."""
         return None
 
-    def simulate(self, state: GameState, hand: npt.NDArray[np.int_], line_sequence: list[list[int]] | None) -> ValueInput:
-        """Value input for a simulated future state (``state`` is in seat order)."""
-        vector = self.state_vector(
+    def simulate(self, state: GameState, hand: npt.NDArray[np.int_], line_sequence: list[list[int]] | None) -> ValueArrays:
+        """Value arrays for a simulated future state (``state`` is in seat order)."""
+        vector = self.state_array(
             hand,
             state.played,
             self.egocentric(state.available),
@@ -161,7 +166,7 @@ class ValueAgent(DominoAgent):
             self.egocentric(state.turn_counter),
             state.dummy_playable,
         )
-        return self.value_input(vector, hand, line_sequence)
+        return self.value_arrays(vector, hand, line_sequence)
 
     # ------------------------------------------------------------ learning ---
     def init_hand(self) -> None:
@@ -251,18 +256,25 @@ class ValueAgent(DominoAgent):
         locations, dominoes = self.play_options()
         if len(locations) == 0:
             return None, None
-        values = [self.option_value_of(int(d), int(loc), engine) for d, loc in zip(dominoes, locations)]
-        choice = self.make_choice(values)
+        choice = self.make_choice(self.option_values(locations, dominoes, engine))
         self.after_choice(int(dominoes[choice]), int(locations[choice]))
         return int(dominoes[choice]), int(locations[choice])
 
-    def option_value_of(self, domino: int, location: int, engine: GameEngine) -> float:
-        """Predicted outcome of one play, from simulating it."""
-        next_state = engine(domino, location)
-        new_hand = self.hand[self.hand != domino]
+    def option_values(self, locations: npt.NDArray[np.int_], dominoes: npt.NDArray[np.int_], engine: GameEngine) -> npt.NDArray[np.float64]:
+        """Predicted outcome of each legal play, from simulating it.
+
+        Every play's input is built in numpy, then they all go through the
+        network in one batch (one device transfer, one forward pass).
+        """
+        inputs = []
+        for domino, location in zip(dominoes, locations):
+            domino, location = int(domino), int(location)
+            new_hand = self.hand[self.hand != domino]
+            inputs.append(self.simulate(engine(domino, location), new_hand, self.lines_after(domino, location)))
+        batch = self.to_input(tuple(np.stack(part) for part in zip(*inputs)))
         with torch.no_grad():
-            output = self.network_call(self.simulate(next_state, new_hand, self.lines_after(domino, location)))
-        return self.summarise_output(output)
+            output = self.network_call(batch, with_batch=True)
+        return self.summarise_outputs(output).double().cpu().numpy()
 
     def lines_after(self, domino: int, location: int) -> list[list[int]] | None:
         """The agent's lines after a candidate play (None if the agent ignores lines)."""
@@ -271,8 +283,9 @@ class ValueAgent(DominoAgent):
     def after_choice(self, domino: int, location: int) -> None:
         """Hook after a play is chosen."""
 
-    def summarise_output(self, output: torch.Tensor) -> float:
-        return float(output[0])
+    def summarise_outputs(self, output: torch.Tensor) -> torch.Tensor:
+        """One value per play from the batched network output ``(plays, output_dim)``."""
+        return output[:, 0]
 
     def make_choice(self, option_value):
         return int(np.argmin(option_value) if self.predict_score else np.argmax(option_value))
@@ -296,8 +309,8 @@ class BasicValueAgent(ValueAgent):
     def make_network(self):
         return ValueNetwork(self.num_players, self.num_dominoes, self.highest, self.output_dim)
 
-    def value_input(self, state_vector, hand, line_sequence):
-        return (state_vector,)
+    def value_arrays(self, state_array, hand, line_sequence):
+        return (state_array,)
 
     def network_call(self, parts, with_batch=False):
         return self.network(parts[0], with_batch=with_batch)
@@ -309,8 +322,9 @@ class LineValueAgent(ValueAgent):
     For each domino in hand, six features are averaged over the lines it could
     be played in (weighted by a softmax over line values, as in
     :class:`~dominoes.agents.rules.BestLineAgent`): pips shed along the line,
-    pips left afterwards, expected pips stuck if it is not played, its own
-    discounted value, and the number of dominoes in and out of the line.
+    pips left afterwards, the domino's expected pips if it is left out of the
+    line, its own discounted value, and the number of dominoes in and out of
+    the line.
     These go to the network's convolutional branch.
 
     Attributes
@@ -321,6 +335,11 @@ class LineValueAgent(ValueAgent):
 
     name = "lineValueAgent"
     network_class = LineRepresentationNetwork
+    # Saved with the agent. Version 2 (Dec 2026) made feature 2 the expected pips
+    # left out of the line, value * (1 - in_prob). Version 1 divided by
+    # 1 - in_prob, which is mathematically constant and numerically unstable;
+    # agents saved with it can't be loaded.
+    line_feature_version = 2
 
     def setup(self, **kwargs: Any) -> None:
         super().setup(**kwargs)
@@ -343,6 +362,7 @@ class LineValueAgent(ValueAgent):
             off_line_discount=self.off_line_discount,
             line_temperature=self.line_temperature,
             max_line_length=self.max_line_length,
+            line_feature_version=self.line_feature_version,
         )
 
     def init_hand(self) -> None:
@@ -364,52 +384,74 @@ class LineValueAgent(ValueAgent):
         self.line_sequence, self.line_direction = update_lines(self.line_sequence, self.line_direction, domino, location == 0)
         self.needs_line_update = not self.use_smart_update
 
-    def summarise_output(self, output):
-        return float(output.mean())
+    def summarise_outputs(self, output):
+        return output.mean(dim=1)
 
-    def value_input(self, state_vector, hand, line_sequence):
-        features = torch.tensor(self.line_features(line_sequence, hand)).float().to(self.device)
-        return (features, state_vector)
+    def value_arrays(self, state_array, hand, line_sequence):
+        return (self.line_features(line_sequence, hand).astype(np.float32), state_array)
 
     def network_call(self, parts, with_batch=False):
         return self.network(parts, with_batch=with_batch)
 
     def line_features(self, lines: list[list[int]], hand: npt.NDArray[np.int_]) -> npt.NDArray[np.float64]:
-        """The ``(6, num_dominoes)`` line-feature array (zero outside the hand)."""
-        num_lines = len(lines)
-        in_value = np.zeros(num_lines)
-        off_value = np.zeros(num_lines)
-        in_count = np.zeros(num_lines)
-        off_count = np.zeros(num_lines)
-        discounts = []
-        for i, line in enumerate(lines):
-            play_number = np.cumsum(~self.is_double[line], axis=0) - 1
-            discounts.append(self.in_line_discount**play_number)
-            in_value[i] = discounts[i] @ self.domino_value[line]
-            off_discount = self.off_line_discount ** (play_number[-1] if len(line) > 0 else 1)
-            off_value[i] = off_discount * np.sum(self.domino_value[list(set(hand.tolist()).difference(line))])
-            in_count[i] = len(line)
-            off_count[i] = len(hand) - len(line)
+        """The ``(6, num_dominoes)`` line-feature array (zero outside the hand).
+
+        Each line gets a probability (softmax of pips shed minus pips left over).
+        For each domino in hand, with ``in_prob`` the total probability of the
+        lines that contain it:
+
+        0. pips shed along the line, averaged over the lines containing it
+        1. pips left over after the line, averaged likewise
+        2. its pips times ``1 - in_prob``: expected pips if it is left out
+        3. its own discounted value, summed over lines (weighted by probability)
+        4. dominoes in the line, averaged over the lines containing it
+        5. dominoes left over, averaged likewise
+        """
+        hand = np.asarray(hand, dtype=int)
+        num_lines, num_hand = len(lines), len(hand)
+        lengths = np.array([len(line) for line in lines], dtype=int)
+        max_len = max(int(lengths.max()), 1)
+
+        # lines padded into a (num_lines, max_len) array; mask marks real entries
+        padded = np.zeros((num_lines, max_len), dtype=int)
+        mask = np.arange(max_len)[None, :] < lengths[:, None]
+        if mask.any():
+            padded[mask] = np.concatenate([np.asarray(line, dtype=int) for line in lines])
+
+        # each domino's discount in its line: in_line_discount ** (non-doubles played before it)
+        play_number = np.cumsum(~self.is_double[padded] & mask, axis=1) - 1
+        discounts = np.where(mask, self.in_line_discount ** play_number.astype(float), 0.0)
+        in_value = np.sum(discounts * np.where(mask, self.domino_value[padded], 0.0), axis=1)
+
+        # membership[i, h]: hand[h] is in line i; own_discount[i, h]: its discount there
+        position = np.full(self.num_dominoes, -1)
+        position[hand] = np.arange(num_hand)
+        row, col = np.nonzero(mask)
+        keep = position[padded[row, col]] >= 0
+        row, col = row[keep], col[keep]
+        membership = np.zeros((num_lines, num_hand))
+        own_discount = np.zeros((num_lines, num_hand))
+        membership[row, position[padded[row, col]]] = 1.0
+        own_discount[row, position[padded[row, col]]] = discounts[row, col]
+
+        hand_value = self.domino_value[hand]
+        last_play = np.where(lengths > 0, play_number[np.arange(num_lines), np.maximum(lengths - 1, 0)], 1)
+        off_value = self.off_line_discount ** last_play.astype(float) * ((1 - membership) @ hand_value)
+        in_count = lengths.astype(float)
+        off_count = num_hand - in_count
         probability = softmax((in_value - off_value) / self.line_temperature)
 
-        hand_features = np.zeros((6, len(hand)))
-        for h, domino in enumerate(hand):
-            in_prob = 0.0
-            for i, line in enumerate(lines):
-                p = probability[i]
-                if domino in line:
-                    in_prob += p
-                    hand_features[0, h] += in_value[i] * p
-                    hand_features[1, h] += off_value[i] * p
-                    hand_features[4, h] += in_count[i] * p
-                    hand_features[5, h] += off_count[i] * p
-                    hand_features[3, h] += p * sum(self.domino_value[d] * discounts[i][j] for j, d in enumerate(line) if d == domino)
-                else:
-                    hand_features[2, h] += self.domino_value[domino] * p
-            if in_prob > 0:
-                hand_features[[0, 1, 4, 5], h] /= in_prob
-            if in_prob < 1:
-                hand_features[2, h] /= 1 - in_prob
+        weight = probability[:, None] * membership  # (lines, hand)
+        in_prob = weight.sum(axis=0)
+        hand_features = np.zeros((6, num_hand))
+        hand_features[0] = in_value @ weight
+        hand_features[1] = off_value @ weight
+        hand_features[2] = hand_value * np.clip(1 - in_prob, 0.0, 1.0)
+        hand_features[3] = hand_value * (probability @ own_discount)
+        hand_features[4] = in_count @ weight
+        hand_features[5] = off_count @ weight
+        seen = in_prob > 0
+        hand_features[np.ix_([0, 1, 4, 5], np.nonzero(seen)[0])] /= in_prob[seen]
 
         features = np.zeros((6, self.num_dominoes))
         features[:, hand] = hand_features
