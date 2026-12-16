@@ -3,22 +3,15 @@ channels:
   - pytorch
   - nvidia
   - conda-forge
-  - defaults
 dependencies:
-  - python==3.11
+  - python=3.11
   - pip
   - numpy
-  - scipy
   - matplotlib
-  - jupyterlab
-  - ipympl
   - tqdm
   - pytorch
-  - torchvision
-  - torchaudio
   - pytorch-cuda=12.1
+  - pytest
   - black
-  - natsort
   - pip:
-    - wandb
-    - freezedry
+    - -e .
