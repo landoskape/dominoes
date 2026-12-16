@@ -13,10 +13,14 @@ requires-python = ">=3.10"
 dependencies = ["numpy", "torch", "matplotlib", "tqdm"]
 
 [project.optional-dependencies]
-dev = ["pytest", "black"]
+dev = ["pytest", "black", "httpx"]
+app = ["fastapi", "uvicorn"]
 
 [tool.setuptools.packages.find]
 include = ["dominoes*"]
+
+[tool.setuptools.package-data]
+"dominoes.app" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

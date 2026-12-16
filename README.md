@@ -55,6 +55,28 @@ results = league.play_games(500)
 print(league.elo)
 ```
 
+## Advisor app (playing against people)
+
+`dominoes.live.LiveHand` follows a real hand, entered one move at a time,
+and has an agent rank your legal plays on your turn. `dominoes.app` puts a
+web page in front of it:
+
+```
+pip install -e ".[app]"
+python -m dominoes.app
+```
+
+Then open http://127.0.0.1:8000. Set up the table (players in seat order,
+which one is you, who holds the starting double, the advisor), tap in your
+hand, then record each play as it happens. Each hand is saved as JSON in
+`live_games/`. Pass `--host 0.0.0.0` to reach it from other devices on your
+network.
+
+Trained agents only fit the table they were trained for (the saved ones are
+4 players, double-9); rule-based agents work at any table. Line-building
+agents re-plan from scratch every turn here, because the hand you actually
+played may not be the one they suggested.
+
 ## Layout
 
 | Path | What it is |

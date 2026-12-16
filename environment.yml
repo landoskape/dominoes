@@ -13,5 +13,8 @@ dependencies:
   - pytorch-cuda=12.1
   - pytest
   - black
+  - fastapi
+  - uvicorn
+  - httpx
   - pip:
     - -e .
