@@ -166,3 +166,6 @@ cython_debug/
 
 # Hands recorded by the advisor app
 live_games/
+
+# local Claude Code settings
+.claude/
