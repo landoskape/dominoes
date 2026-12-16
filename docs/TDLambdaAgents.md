@@ -107,46 +107,50 @@ final score.
 Here, I explain the code that implements TD-lambda in value agents as they 
 learn to play dominoes. This section provides an overview with a few key 
 details; for further information see the 
-[code](../dominoes/agents/tdAgents.py) defining TD-lambda agents and the 
-[network architectures](../dominoes/networks.py) that are used as value 
+[code](../dominoes/agents/value.py) defining TD-lambda agents and the 
+[network architectures](../dominoes/agents/networks.py) that are used as value 
 functions.
 
 ### Overall Architecture
 Following the style of the hand-crafted agents in this repository, there is a
-parent class called `valueAgent` that defines the core code of any agent 
+parent class called `ValueAgent` that defines the core code of any agent 
 learning with the TD-lambda algorithm. This parent class is not meant to be 
-used on its own. Child classes defined within the same file inherit from 
-`valueAgent` and add their own rules for measuring value. I'll also mention 
+used on its own. Child classes defined within the same file
+(`BasicValueAgent`, `LineValueAgent` and `LineValueAgentSmall`) inherit from 
+`ValueAgent` and add their own rules for measuring value. I'll also mention 
 that if you add a new agent, then you should make sure to add it to the 
-standard imports [here](../dominoes/agents/__init__.py). 
+standard imports and the `AGENTS` dictionary
+[here](../dominoes/agents/__init__.py). 
 
 ### Creating a deep network to represent the value function
 This repository contains several network architectures designed to represent 
 the value function (all coded in pytorch). These architectures are located in
-the [networks](../dominoes/networks.py) file and are created by the 
-`prepareNetwork()` method of each `valueAgent`. At the time of the network 
-creation, TD-lambda agents also initialize their eligibility traces with torch
-tensors that have the same shape as the network parameters. 
+the [networks](../dominoes/agents/networks.py) file (`ValueNetwork`,
+`LineRepresentationNetwork` and `LineRepresentationNetworkSmall`) and are
+created by the `make_network()` method of each `ValueAgent`. At the time of the
+network creation, TD-lambda agents also initialize their eligibility traces
+with torch tensors that have the same shape as the network parameters. 
 
 ### Preparing input to the value function
 Since all network architectures are coded in pytorch, the first step of 
 measuring the value of a game state is converting the game state into a torch
-tensor. Like every [`dominoeAgent`](../dominoes/agents/dominoeAgent.py), 
-TD-lambda agents have a method called `processGameState()` that is called by 
-the `gameState()` method when the [`dominoeGame`](../dominoes/gameplay.py) 
+tensor. Like every [`DominoAgent`](../dominoes/agents/base.py), 
+TD-lambda agents have a method called `process_game_state()` that is called by 
+the `game_state()` method when the [`DominoGame`](../dominoes/game.py) 
 object feeds the game state to each agent. For TD-lambda agents, this takes 
-each component of the game state and converts it to a binarized tensor 
-representation, then uses the additional method `prepareValueInputs()` to 
-concatenate each tensor into a vector(s) that represents the input to the 
-value function. 
+each component of the game state and converts it to a binarized numpy
+representation (the `state_array()` method), then uses the additional method
+`value_arrays()` to package the array(s) that represent the input to the 
+value function (line value agents add a summary of the lines in their hand),
+and `to_input()` moves them to the agent's device as tensors. 
 
 ### Measuring pre-state value estimates
-Every turn, the `dominoeGame` object tells each agent to estimate the 
-pre-state value $f_V(S)$ with the method `performPrestateValueEstimate()`. 
+Every turn, the `DominoGame` object tells each agent to estimate the 
+pre-state value $f_V(S)$ with the method `estimate_prestate_value()`. 
 Each agent decides whether or not to estimate the pre-state value based on an
-agent method called `checkTurnUpdate()`, which returns `True` or `False` 
-depending on who's turn it is and also if agents are in the "learning" state, 
-which can be updated by `setLearning()`. 
+agent method called `check_turn_update()`, which returns `True` or `False` 
+depending on who's turn it is, and also if agents are in the "learning" state, 
+which can be updated by `set_learning()`. 
 
 Note: I've found that TD-lambda agents learn most effectively when they 
 estimate and update their value function on every turn, regardless of whether
@@ -159,40 +163,73 @@ function $\nabla_{\theta}f_V(S, \theta)$. Therefore, agents first zero their
 gradients, then estimate the final score given the current game state, and 
 finally compute the gradients to update the eligibility. 
 
-Let an agent be known as `self`, and let `finalScoreOutput` be the output of 
-the value function, let `finalScoreEligibility` be the eligibility traces for
-each parameter, and let `finalScoreNetwork` be the value function of each 
+Let an agent be known as `self`, and let `prestate_output` be the output of 
+the value function, let `eligibility` be the eligibility traces for
+each parameter, and let `network` be the value function of each 
 agent. Here is the code:
 
 ```
-for idx,fsOutput in enumerate(self.finalScoreOutput):
-    fsOutput.backward(retain_graph=True) # measure gradient of weights with respect to this output value
-    for trace,prms in zip(self.finalScoreEligibility[idx], self.finalScoreNetwork.parameters()):
+self.network.zero_grad()
+self.prestate_output = self.network_call(self.current_input)
+for traces, output in zip(self.eligibility, self.prestate_output):
+    output.backward(retain_graph=True) # measure gradient of weights with respect to this output value
+    for trace, prm in zip(traces, self.network.parameters()):
         trace *= self.lam # discount past eligibility traces by lambda
-        trace += prms.grad # add new gradient to eligibility trace
-        prms.grad.zero_() # reset gradients for parameters of finalScoreNetwork in between each backward call from the output
+        trace += prm.grad # add new gradient to eligibility trace
+        prm.grad.zero_() # reset gradients in between each backward call from the output
 ```
 
-We enumerate through the finalScoreOutput (at the moment, this is just a 
+We loop through the `prestate_output` (by default, this is just a 
 single value representing the own agent's final score estimate, but the code 
-is written so that this can be extended to represent every players final 
-score). Then, we compute the gradient with respect to each output using 
-`fsOutput.backward(retain_graph=True)`, making sure to retain the graph so 
+is written so that it can have more outputs, e.g. `output_dim=num_players-1`
+with `predict_score=False` predicts the probability of beating each opponent). 
+Then, we compute the gradient with respect to each output using 
+`output.backward(retain_graph=True)`, making sure to retain the graph so 
 that it is presevered across the for loop. Then, for each set of parameters 
 (corresponding to the weights and biases of each layer of the 
-`finalScoreNetwork`), we scale the previous eligibility trace by $\lambda$, 
+`network`), we scale the previous eligibility trace by $\lambda$, 
 add the new gradient, then zero the gradients so each backward call is 
 independent. 
 
 ### Choosing a move
+On its turn, a value agent's `select_play()` gets the legal plays from
+`play_options()` and scores them all with `option_values()`. For each play,
+this calls the engine handed over by the game, `engine(domino, location)`,
+which returns the `GameState` right after that play without changing the real
+game; the agent removes the dominoe from a copy of its hand (line value agents
+also update their lines) and converts the simulated state into network input
+arrays. The inputs for all plays are stacked and run through the value network
+in one batch. The output is reduced to one number per play
+(the first output for basic value agents, the mean of the outputs for line
+value agents). `make_choice()` then picks the play with the lowest predicted
+final score, or the highest predicted win probability when the agent was built
+with `predict_score=False`. The look-ahead is a single play: the agent doesn't
+simulate what its opponents will do next.
 
 ### Updating the value function 
+After every turn, the game presents the post-state to each agent and calls
+`update_poststate_value()`. If the hand isn't over, the temporal difference is
+the network's estimate for the post-state minus the stored `prestate_output`;
+at the end of the hand, it is the true outcome (the agent's own final score, or
+whether it beat each opponent) minus `prestate_output`. Each parameter is then
+updated by `alpha * trace * td`, using the eligibility trace for each output,
+as in the equation above. Optionally (on by default, toggled with
+`set_replay()`), the agent also keeps a replay buffer: during the pre-state
+estimate it saves the current input with probability `prob_save_for_replay`,
+these states are labelled with the final outcome when the hand ends, and at the
+start of each new hand (`init_hand()`) it takes a supervised step on a weighted
+L1 loss over the whole buffer, with the weight of older states decaying by
+`replay_lambda` each hand. 
 
 ### Saving a trained agent
 TD-lambda agents come pre-equipped with methods for saving and loading their
 parameters, including all value function parameters and any ancillary 
-parameters required by each agent type. These are the methods 
-`saveAgentParameters()` and `loadAgentParameters()`. 
+parameters required by each agent type. An agent is saved with
+`agent.save(path, description)`, which writes a `.pt` file, and loaded with
+`dominoes.load_agent(path)` (learning is off for loaded agents unless you pass
+`learning=True`). Weights saved by the older version of this code (`.npy`
+files) can be converted with
+[`convert_legacy_weights.py`](../scripts/convert_legacy_weights.py). 
 
 
 

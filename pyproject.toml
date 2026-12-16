@@ -1,2 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dominoes"
+version = "1.0.0"
+description = "A dominoes game engine, rule-based and TD(lambda) agents, and an ELO league"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Andrew Landau" }]
+requires-python = ">=3.10"
+dependencies = ["numpy", "torch", "matplotlib", "tqdm"]
+
+[project.optional-dependencies]
+dev = ["pytest", "black", "httpx"]
+app = ["fastapi", "uvicorn"]
+
+[tool.setuptools.packages.find]
+include = ["dominoes*"]
+
+[tool.setuptools.package-data]
+"dominoes.app" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.black]
 line-length = 150

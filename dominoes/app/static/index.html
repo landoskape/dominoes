@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3d33">
+<title>Dominoes advisor</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Dominoes advisor</h1>
+  <div class="bar-actions" id="bar-actions"></div>
+</header>
+
+<main>
+  <!-- 1. setup -->
+  <section id="screen-setup" class="screen" hidden>
+    <h2>New hand</h2>
+    <div class="field">
+      <label>Set</label>
+      <div class="seg" id="set-choice"></div>
+    </div>
+    <div class="field">
+      <label for="start-value">Starting double</label>
+      <select id="start-value"></select>
+    </div>
+    <div class="field">
+      <label>Players, in seat order</label>
+      <div class="players-head"><span>Name</span><span>Me</span><span title="Holds the starting double">Starts</span><span>Tiles</span><span></span></div>
+      <div id="players"></div>
+      <button class="link" id="add-player">+ Add player</button>
+    </div>
+    <div class="field">
+      <label for="agent">Advisor</label>
+      <select id="agent"></select>
+      <p class="hint" id="agent-hint"></p>
+    </div>
+    <button class="primary wide" id="to-hand">Next: enter my hand</button>
+  </section>
+
+  <!-- 2. hand entry -->
+  <section id="screen-hand" class="screen" hidden>
+    <h2>My hand</h2>
+    <p class="hint" id="hand-hint"></p>
+    <div id="hand-grid" class="tile-grid"></div>
+    <div class="row-buttons">
+      <button id="back-setup">Back</button>
+      <button class="primary" id="start-hand">Start hand</button>
+    </div>
+  </section>
+
+  <!-- 3. the table -->
+  <section id="screen-table" class="screen" hidden>
+    <div id="turn-banner" class="banner"></div>
+    <div id="action" class="panel"></div>
+    <div id="lines" class="lines"></div>
+    <div class="panel">
+      <h3>My hand <span class="muted" id="my-pips"></span></h3>
+      <div id="my-hand" class="tile-row wrap"></div>
+    </div>
+    <details class="panel" id="log-panel">
+      <summary>Moves <span class="muted" id="move-count"></span></summary>
+      <ol id="log" reversed></ol>
+    </details>
+    <p class="hint" id="saved-to"></p>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
