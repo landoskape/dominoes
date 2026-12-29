@@ -45,7 +45,7 @@ print(game.score)  # pips left at the end of each hand; low total wins
 print(game.total_score, game.winner)
 
 # a trained TD(lambda) agent (see "Trained agents" below)
-agent = dominoes.load_agent("experiments/savedNetworks/trainValueAgent_lineValueAgent_withReplay_against_doubleAgent.pt")
+agent = dominoes.load_agent("experiments/savedNetworks/trainValueAgent_lineValueAgent_d9_p4_withReplay_against_doubleAgent_run1.pt")
 
 # an ELO league
 league = dominoes.League(highest=9, num_players=4)
@@ -99,7 +99,14 @@ written by `experiments/train_value_agent.py`, and load with
 `dominoes.load_agent`. To train the line value agent used in the examples:
 
 ```
-python experiments/train_value_agent.py --agent lineValueAgent --opponents doubleAgent --games 3000
+python -m experiments.train_value_agent --agent lineValueAgent --opponents doubleAgent --games 3000
+```
+
+One agent can learn several table sizes and domino sets, by drawing them at
+random for each game (`--search-width` keeps the big double-twelve hands fast):
+
+```
+python -m experiments.train_value_agent --agent attSearchValueAgent --highest 9 12 --num-players 3 4 5 --search-width 100 --games 10000
 ```
 
 Training runs on the GPU when there is one; playing (leagues, the advisor)

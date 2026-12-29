@@ -24,7 +24,7 @@ import numpy as np
 from dominoes import League, load_agent
 from dominoes.agents import BestLineAgent, DominoAgent, DoubleAgent, GreedyAgent, PersistentLineAgent, StupidAgent
 
-from common import PLAY_DEVICE, FIGURES, RESULTS, ensure_dirs, final_estimate, weights_path
+from experiments.common import PLAY_DEVICE, FIGURES, RESULTS, ensure_dirs, final_estimate, latest_run, latest_run_for_table, value_agent_name, weights_path
 
 # (label, function that adds `num` copies to the league and returns their indices)
 Group = tuple[str, Callable[[League, int], list[int]]]
@@ -43,6 +43,7 @@ def trained_group(label: str, weights: str) -> Group:
 
 def hand_crafted() -> list[Group]:
     return [
+        rule_group("bestLineAgent", BestLineAgent, max_line_length=12),
         rule_group("persistentLineAgent", PersistentLineAgent, max_line_length=12),
         rule_group("doubleAgent", DoubleAgent),
         rule_group("greedyAgent", GreedyAgent),
@@ -67,20 +68,21 @@ def make_groups(args) -> list[Group]:
 
 
 def plot(names, group_elo, estimate, path=None):
+    """ELO over games (left) and final ELO per group, highest first (right); bar labels name the line colors."""
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors = [colors[i % len(colors)] for i in range(len(names))]
-    fig, ax = plt.subplots(1, 2, figsize=(12, 5))
-    for name, elo, color in zip(names, group_elo.T, colors):
-        ax[0].plot(elo, label=name, linewidth=2, c=color)
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.5), layout="constrained")
+    for elo, color in zip(group_elo.T, colors):
+        ax[0].plot(elo, linewidth=2, c=color)
     ax[0].set_xlabel("Number of games")
     ax[0].set_ylabel("Average ELO")
     ax[0].set_ylim(0, 2000)
-    ax[0].legend(fontsize=10, loc="lower left")
-    ax[1].bar(range(len(names)), estimate, color=colors, tick_label=names)
-    ax[1].tick_params(axis="x", rotation=20)
-    ax[1].set_ylabel("ELO")
-    ax[1].set_ylim(0, 2000)
-    fig.tight_layout()
+    order = np.argsort(estimate)[::-1]
+    ax[1].barh(range(len(names)), np.asarray(estimate)[order], color=[colors[i] for i in order])
+    ax[1].set_yticks(range(len(names)), [names[i] for i in order], fontsize=9)
+    ax[1].invert_yaxis()  # highest ELO at the top
+    ax[1].set_xlabel("ELO")
+    ax[1].set_xlim(0, 2000)
     if path is not None:
         fig.savefig(path)
     return fig
@@ -98,8 +100,10 @@ def main():
     parser.add_argument(
         "--weights",
         nargs="+",
-        default=["trainValueAgent_lineValueAgent_withReplay_against_doubleAgent"],
-        help="trained agents (.pt names in experiments/savedNetworks, or paths) for the line_value / value configs",
+        default=None,
+        help="trained agents (.pt names in experiments/savedNetworks, or paths) for the line_value / value configs "
+        "(default: the latest run of lineValueAgent trained against doubleAgent for this --highest and --num-players; "
+        "the value config adds the most recently saved attCnnLineValueAgent whose table sizes include --num-players)",
     )
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--device", default=PLAY_DEVICE)
@@ -107,6 +111,15 @@ def main():
     parser.add_argument("--nosave", action="store_true")
     parser.add_argument("--noshow", action="store_true")
     args = parser.parse_args()
+    if args.noshow:
+        plt.switch_backend("Agg")  # no window: skip the interactive backend
+    if args.weights is None and args.config == "line_value":
+        args.weights = [latest_run(value_agent_name("lineValueAgent", args.highest, args.num_players, ["doubleAgent"]))]
+    if args.weights is None and args.config == "value":
+        args.weights = [
+            latest_run(value_agent_name("lineValueAgent", args.highest, args.num_players, ["doubleAgent"])),
+            latest_run_for_table("attCnnLineValueAgent", args.highest, args.num_players, ["doubleAgent"]),
+        ]
 
     league = League(args.highest, args.num_players, device=args.device, rng=np.random.default_rng(args.seed))
     groups = make_groups(args)
