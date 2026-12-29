@@ -2,6 +2,7 @@
 *.pkl
 *.npy
 *.pt
+!/agents/*.pt
 experiments/savedPositions/
 experiments/savedResults/
 wandb/

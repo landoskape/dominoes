@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from dominoes.agents import AttCnnLineValueAgent, LineValueAgent
 from dominoes.app import create_app
+from dominoes.app.__main__ import DEFAULT_AGENT, ROOT
 
 
 class TestApp(unittest.TestCase):
@@ -25,7 +26,7 @@ class TestApp(unittest.TestCase):
         saved = torch.load(path, weights_only=False)
         del saved["parameters"]["line_feature_version"]
         torch.save(saved, agents_dir / "oldLineValueAgent.pt")
-        self.client = TestClient(create_app(agents_dir, "*.pt", self.games))
+        self.client = TestClient(create_app(agents_dir, self.games))
 
     def test_offers_only_loadable_agents(self):
         config = self.client.get("/api/config").json()
@@ -37,7 +38,7 @@ class TestApp(unittest.TestCase):
         agents_dir.mkdir()
         torch.manual_seed(0)
         AttCnnLineValueAgent(4, 9, max_players=5).save(agents_dir / "attCnnLineValueAgent")
-        client = TestClient(create_app(agents_dir, "*.pt", self.games))
+        client = TestClient(create_app(agents_dir, self.games))
         (offered,) = client.get("/api/config").json()["trained_agents"]
         self.assertEqual((offered["min_players"], offered["max_players"]), (2, 5))
         self.assertEqual((offered["min_highest"], offered["max_highest"]), (9, 9))
@@ -126,8 +127,38 @@ class TestApp(unittest.TestCase):
     def test_default_agent(self):
         # offered as the default only when its file is there
         for default, expected in (("lineValueAgent", "lineValueAgent"), ("missingAgent", None)):
-            client = TestClient(create_app(Path(self.tmp.name) / "agents", "*.pt", self.games, default_agent=default))
+            client = TestClient(create_app(Path(self.tmp.name) / "agents", self.games, default_agent=default))
             self.assertEqual(client.get("/api/config").json()["default_agent"], expected)
+
+    def test_other_agents(self):
+        # agents in the second folder are marked, so that the page only lists them when asked, and can advise
+        agents_dir, others_dir = Path(self.tmp.name) / "agents", Path(self.tmp.name) / "others"
+        others_dir.mkdir()
+        for name in ("trainValueAgent_a", "trainValueAgent_b", "lineValueAgent", "tiles"):
+            LineValueAgent(4, 9).save(others_dir / name)
+
+        def other(**kwargs) -> dict[str, bool]:
+            self.client = TestClient(create_app(agents_dir, self.games, **kwargs))
+            return {a["name"]: a["other"] for a in self.client.get("/api/config").json()["trained_agents"]}
+
+        self.assertEqual(other(other_agents_dir=Path(self.tmp.name) / "missing"), {"lineValueAgent": False})
+        both = dict(other_agents_dir=others_dir, other_agent_pattern="*ValueAgent*.pt")
+        self.assertEqual(
+            other(default_agent="trainValueAgent_b", **both), {"lineValueAgent": False, "trainValueAgent_a": True, "trainValueAgent_b": False}
+        )
+        self.assertEqual(self.start("trainValueAgent_a")["agent"], "trainValueAgent_a")
+
+    def test_agent_in_the_repo(self):
+        # agents/search.pt, which the app starts on, still loads and gives advice at the tables it is for
+        self.client = TestClient(create_app(ROOT / "agents", self.games, DEFAULT_AGENT))
+        config = self.client.get("/api/config").json()
+        self.assertEqual(config["default_agent"], "search")
+        (search,) = (a for a in config["trained_agents"] if a["name"] == "search")
+        self.assertEqual([search[k] for k in ("min_players", "max_players", "max_highest", "other")], [2, 8, 12, False])
+        self.start("search")
+        self.post("/api/play", dict(domino=[3, 9], line=1))
+        self.post("/api/pass")
+        self.assertTrue(self.post("/api/pass")["advice"])
 
     def test_view_for_the_page(self):
         view = self.start("greedyAgent")

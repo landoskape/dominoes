@@ -55,7 +55,7 @@ let fixing = false; // the hand screen is correcting my tiles rather than starti
 
 // kept in the browser: the players and settings, and the hand being entered
 const setup = {
-  highest: 12, startValue: 12, me: 0, advisor: null, shortSeat: null, faces: "numbers", colors: {},
+  highest: 12, startValue: 12, me: 0, advisor: null, allAgents: false, shortSeat: null, faces: "numbers", colors: {},
   players: ["Me", "Player 2", "Player 3", "Player 4"].map((name) => ({ name })),
   ...JSON.parse(localStorage.getItem("dominoes.setup") || "{}"),
 };
@@ -136,15 +136,16 @@ function openPlayers() { renderPlayers(); show("players"); }
 function openHand() { fixing = false; renderHand(); show("hand"); }
 
 // ---------------------------------------------------- players and settings
-const agentLabel = (agent) => agent.replace(/^trainValueAgent_/, "").replace(/_/g, " ");
-
-/** The advisor to use at this table: my choice if it can play here, or else the default, or else the first that can. */
+/** The advisor to use at this table: my choice if it's listed and can play here, or else the default, or else the first that can.
+ *  `others` are the trained agents only listed with "Show all trained agents". */
 function advisor() {
   const n = setup.players.length;
   const h = setup.highest;
-  const trained = config.trained_agents.filter((a) => a.min_players <= n && n <= a.max_players && a.min_highest <= h && h <= a.max_highest).map((a) => a.name);
-  const options = [...trained, ...config.rule_agents];
-  return { trained, choice: [setup.advisor, config.default_agent].find((a) => options.includes(a)) || options[0] };
+  const fits = config.trained_agents.filter((a) => a.min_players <= n && n <= a.max_players && a.min_highest <= h && h <= a.max_highest);
+  const trained = fits.filter((a) => !a.other).map((a) => a.name);
+  const others = setup.allAgents ? fits.filter((a) => a.other).map((a) => a.name) : [];
+  const options = [...trained, ...others, ...config.rule_agents];
+  return { trained, others, choice: [setup.advisor, config.default_agent].find((a) => options.includes(a)) || options[0] };
 }
 
 function renderPlayers() {
@@ -167,14 +168,18 @@ function renderPlayers() {
     } }, "×"))));
   $("#add-player").hidden = setup.players.length >= 8;
 
-  const { trained, choice } = advisor();
-  const option = (a) => el("option", { value: a, selected: a === choice }, agentLabel(a) + (a === config.default_agent ? " (default)" : ""));
+  const { trained, others, choice } = advisor();
+  const option = (a) => el("option", { value: a, selected: a === choice }, a + (a === config.default_agent ? " (default)" : ""));
   const select = $("#agent");
   select.replaceChildren(
     trained.length ? el("optgroup", { label: "Trained" }, trained.sort((a, b) => (b === config.default_agent) - (a === config.default_agent)).map(option)) : "",
+    others.length ? el("optgroup", { label: "Other trained agents" }, others.map(option)) : "",
     el("optgroup", { label: "Rule-based" }, config.rule_agents.map(option)));
   select.onchange = () => { setup.advisor = select.value === config.default_agent ? null : select.value; saveSetup(); };
-  $("#agent-hint").textContent = trained.length ? "" : `No trained agent can play double-${setup.highest} with ${setup.players.length} players, so only the rule-based ones are here.`;
+  $("#all-agents-field").hidden = !config.trained_agents.some((a) => a.other);
+  $("#all-agents").checked = setup.allAgents;
+  $("#all-agents").onchange = (e) => { setup.allAgents = e.target.checked; renderPlayers(); };
+  $("#agent-hint").textContent = trained.length || others.length ? "" : `No trained agent can play double-${setup.highest} with ${setup.players.length} players, so only the rule-based ones are here.`;
 
   $("#face-choice").replaceChildren(...["numbers", "dots"].map((f) => el("button", { class: f === setup.faces ? "on" : "", onclick: () => { setup.faces = f; renderPlayers(); } }, f)));
   $("#colors").replaceChildren(...range(setup.highest + 1).map((v) => el("label", { title: `Colour of ${v}` }, half(v),
@@ -361,7 +366,7 @@ function renderTable() {
   $("#move-count").textContent = view.moves.length;
   $("#log").replaceChildren(...view.moves.slice().reverse().map((m) => el("li", {}, el("b", {}, playerName(m.player)), " ",
     m.domino ? ["played", tile(highFirst(m.domino), { cls: "small" }), `on ${lineName(m.line, m.player)}`] : "passed")));
-  $("#saved-to").textContent = `Advisor: ${agentLabel(view.agent)}. Saved to ${view.saved_to}`;
+  $("#saved-to").textContent = `Advisor: ${view.agent}. Saved to ${view.saved_to}`;
 }
 
 function renderBanner() {

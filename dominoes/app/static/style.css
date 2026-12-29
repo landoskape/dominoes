@@ -75,6 +75,9 @@ button.tile.sel:hover { outline-color: var(--accent); }
 .field label, .field summary { display: block; font-weight: 600; font-size: .9rem; margin: 10px 0 6px; }
 .field summary { cursor: pointer; display: list-item; }
 .field select { width: 100%; }
+.field .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
+.field .check[hidden] { display: none; }
+.check input { width: 20px; height: 20px; min-height: 0; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg button { flex: 1; }
 .seg button.on { background: var(--felt); color: #fff; border-color: var(--felt); }

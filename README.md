@@ -45,7 +45,7 @@ print(game.score)  # pips left at the end of each hand; low total wins
 print(game.total_score, game.winner)
 
 # a trained TD(lambda) agent (see "Trained agents" below)
-agent = dominoes.load_agent("experiments/savedNetworks/trainValueAgent_lineValueAgent_d9_p4_withReplay_against_doubleAgent_run1.pt")
+agent = dominoes.load_agent("agents/search.pt")
 
 # an ELO league
 league = dominoes.League(highest=9, num_players=4)
@@ -91,10 +91,13 @@ otherwise.
 Each hand is saved as JSON in `live_games/` from its first move. Pass
 `--host 0.0.0.0` to reach the app from other devices on your network.
 
-The advisor starts on the round 2 Search agent, the best or tied for best at
-every table in the December 2026 leagues (`--default-agent` changes it). The
-list only shows trained agents that can play at the table you set up. An agent trained at a mix of tables (e.g. 3–5 players with 9s and 12s) can
-play at any of them; rule-based agents work at any table. Line-building
+The advisor starts on `search`, the best or tied for best at every table in the
+December 2026 leagues (`--default-agent` changes it). The list has the trained
+agents in [agents/](agents/README.md) and the rule-based ones. If you have
+trained others, "Show all trained agents" adds the ones in
+`experiments/savedNetworks`. It only lists agents that can play at the table you
+set up: one trained at a mix of tables (e.g. 3–5 players with 9s and 12s) can
+play at any of them, and rule-based agents work at any table. Line-building
 agents re-plan from scratch every turn here, because the hand you actually
 played may not be the one they suggested.
 
@@ -108,6 +111,7 @@ played may not be the one they suggested.
 | `dominoes/lines.py` | the lines a player can build from their hand: the best one, and features summarising them all |
 | `dominoes/agents/` | the base agent, hand-crafted agents, TD(lambda) value agents and their networks |
 | `dominoes/league.py`, `dominoes/elo.py` | the ELO league |
+| `agents/` | the trained agent to use, and how it was made (see [agents/README.md](agents/README.md)) |
 | `experiments/` | scripts for the analyses in the docs (see [experiments/README.md](experiments/README.md)) |
 | `tests/` | tests, including the fast line search and TD(lambda) update against slow reference versions |
 | `benchmarks/` | speed comparisons of the hot paths with their earlier versions, on CPU and GPU |
@@ -115,9 +119,11 @@ played may not be the one they suggested.
 
 ## Trained agents
 
-Trained weights are not in git. They live in `experiments/savedNetworks`, are
-written by `experiments/train_value_agent.py`, and load with
-`dominoes.load_agent`. To train the line value agent used in the examples:
+The best agent so far is in the repository: [agents/search.pt](agents/README.md)
+plays double-nine and double-twelve. Other trained weights are not in git. They
+live in `experiments/savedNetworks`, are written by
+`experiments/train_value_agent.py`, and load with `dominoes.load_agent`. To
+train a line value agent:
 
 ```
 python -m experiments.train_value_agent --agent lineValueAgent --opponents doubleAgent --games 3000
@@ -147,7 +153,8 @@ python -m pytest
 
 The fast paths (line search, line features, batched option scoring and the
 TD(lambda) update) are checked against the slow versions they replaced, which
-are kept in `benchmarks/reference.py`. No test needs trained weights.
+are kept in `benchmarks/reference.py`. The only
+trained weights the tests need are `agents/search.pt`.
 
 ## Documentation
 Until I learn how to build a project page, the presentation and documentation

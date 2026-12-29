@@ -41,7 +41,7 @@ class SavedAgent:
     max_highest: int
 
 
-def find_saved_agents(directory: Path, pattern: str) -> dict[str, SavedAgent]:
+def find_saved_agents(directory: Path, pattern: str = "*.pt") -> dict[str, SavedAgent]:
     """Trained value agents in ``directory`` matching ``pattern``, keyed by file stem.
 
     Files saved by an incompatible version, and agents that need to see every
@@ -178,27 +178,38 @@ def warm_up(path: Path) -> None:
     LiveHand(highest, num_players, 0, hand, highest, 0, [6, 5, 5], load_agent(path)).best_run()
 
 
-def create_app(saved_agents_dir: Path, agent_pattern: str, games_dir: Path, default_agent: str | None = None) -> FastAPI:
+def create_app(
+    agents_dir: Path,
+    games_dir: Path,
+    default_agent: str | None = None,
+    other_agents_dir: Path | None = None,
+    other_agent_pattern: str = "*.pt",
+) -> FastAPI:
     """Build the app.
 
     Parameters
     ----------
-    saved_agents_dir : Path
-        Folder holding trained agent ``.pt`` files.
-    agent_pattern : str
-        Glob for the trained agent files to offer.
+    agents_dir : Path
+        Folder of the trained agents (``.pt`` files) to offer.
     games_dir : Path
         Folder where each hand is saved as JSON, from its first move.
     default_agent : str, optional
         Name (file stem) of the trained agent to start on. The page falls back
         to the others when it isn't there or can't play at the table.
+    other_agents_dir : Path, optional
+        Folder of more trained agents, which the page only lists when asked to
+        show them all. It needn't exist.
+    other_agent_pattern : str
+        Glob for the trained agents in ``other_agents_dir``.
 
     Returns
     -------
     FastAPI
         The app; serve it with uvicorn.
     """
-    table = Table(find_saved_agents(saved_agents_dir, agent_pattern), games_dir)
+    main_agents = find_saved_agents(agents_dir)
+    other_agents = {} if other_agents_dir is None else find_saved_agents(other_agents_dir, other_agent_pattern)
+    table = Table(other_agents | main_agents, games_dir)
     app = FastAPI(title="Dominoes advisor")
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -222,7 +233,13 @@ def create_app(saved_agents_dir: Path, agent_pattern: str, games_dir: Path, defa
             rule_agents=RULE_AGENTS,
             trained_agents=[
                 dict(
-                    name=k, agent=v.agent, min_players=v.min_players, max_players=v.max_players, min_highest=v.min_highest, max_highest=v.max_highest
+                    name=k,
+                    agent=v.agent,
+                    other=k not in main_agents and k != default_agent,  # only listed when the page shows them all
+                    min_players=v.min_players,
+                    max_players=v.max_players,
+                    min_highest=v.min_highest,
+                    max_highest=v.max_highest,
                 )
                 for k, v in table.saved_agents.items()
             ],
