@@ -9,15 +9,34 @@ description = "A dominoes game engine, rule-based and TD(lambda) agents, and an 
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Andrew Landau" }]
-requires-python = ">=3.10"
-dependencies = ["numpy", "torch", "matplotlib", "tqdm"]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "torch",
+    "matplotlib",
+    "tqdm",
+    "numba>=0.68.1",
+]
 
-[project.optional-dependencies]
-dev = ["pytest", "black", "httpx"]
-app = ["fastapi", "uvicorn"]
+[dependency-groups]
+dev = ["pytest", "black", "httpx", "ipykernel"]
+app = ["fastapi", "uvicorn", "pydantic"]
+
+[tool.uv]
+# `uv sync` installs both groups; skip one with e.g. `uv sync --no-group app`
+default-groups = ["dev", "app"]
+
+# CUDA 13.2 builds of torch on Windows and Linux; macOS gets the regular (CPU/MPS) build from PyPI
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
 
 [tool.setuptools.packages.find]
-include = ["dominoes*"]
+include = ["dominoes*", "experiments*"]
 
 [tool.setuptools.package-data]
 "dominoes.app" = ["static/*"]

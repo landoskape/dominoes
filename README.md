@@ -13,23 +13,24 @@ I developed the repository to accomplish two main goals:
 
 ## Installation
 
-Clone the repository, then create the conda environment (it installs this
-package in editable mode as its last step). I recommend
-[miniforge](https://github.com/conda-forge/miniforge), which uses `mamba`;
-plain `conda` works the same way.
+Clone the repository and install it with [uv](https://docs.astral.sh/uv/):
 
 ```
 cd /path/to/cloned/repository
-mamba env create -f environment.yml
-mamba activate dominoes
+uv sync
 ```
 
-The environment installs PyTorch with CUDA 12.1. If that doesn't match your
-machine (`nvidia-smi` shows your CUDA version), remove the `pytorch` lines from
-`environment.yml`, create the environment, install PyTorch as recommended on
-the [PyTorch website](https://pytorch.org/get-started/locally/), and then run
-`pip install -e .` from the repository folder. Without conda, a plain
-`pip install -e ".[dev]"` also works.
+This creates `.venv` with Python 3.12, the package (editable), and the `dev`
+(tests, black) and `app` (advisor web app) dependency groups; skip a group with
+e.g. `uv sync --no-group app`. Run anything inside it with `uv run`, e.g.
+`uv run python -m experiments.train_value_agent --help` or `uv run pytest`, or
+activate `.venv` first.
+
+On Windows and Linux, PyTorch comes from the CUDA 13.2 build index (see
+`[tool.uv.sources]` in `pyproject.toml`); it needs an NVIDIA driver recent
+enough for CUDA 13.2 (`nvidia-smi` shows the highest CUDA version your driver
+supports). To use another build, change the index URL there (e.g. `cu126`, or
+`cpu`) and run `uv sync` again. macOS gets the regular PyPI build.
 
 ## Quick start
 
@@ -62,8 +63,7 @@ and has an agent rank your legal plays on your turn. `dominoes.app` puts a
 web page in front of it:
 
 ```
-pip install -e ".[app]"
-python -m dominoes.app
+uv run python -m dominoes.app
 ```
 
 Then open http://127.0.0.1:8000. Set up the table (players in seat order,
