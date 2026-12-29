@@ -1,6 +1,18 @@
 from .base import DominoAgent
 from .rules import BestLineAgent, DoubleAgent, GreedyAgent, PersistentLineAgent, StupidAgent
-from .value import BasicValueAgent, LineValueAgent, LineValueAgentSmall, ValueAgent
+from .value import (
+    AttCnnLineValueAgent,
+    AttGraphSearchValueAgent,
+    AttGraphValueAgent,
+    AttOpenHandsValueAgent,
+    AttSearchValueAgent,
+    AttTableGraphSearchValueAgent,
+    AttTileValueAgent,
+    BasicValueAgent,
+    LineValueAgent,
+    LineValueAgentSmall,
+    ValueAgent,
+)
 
 AGENTS: dict[str, type[DominoAgent]] = {
     cls.name: cls
@@ -14,20 +26,34 @@ AGENTS: dict[str, type[DominoAgent]] = {
         BasicValueAgent,
         LineValueAgent,
         LineValueAgentSmall,
+        AttCnnLineValueAgent,
+        AttSearchValueAgent,
+        AttGraphValueAgent,
+        AttGraphSearchValueAgent,
+        AttTableGraphSearchValueAgent,
+        AttTileValueAgent,
+        AttOpenHandsValueAgent,
     )
 }
 """Every agent class, by its ``name``."""
 
 __all__ = [
     "AGENTS",
-    "DominoAgent",
-    "GreedyAgent",
-    "StupidAgent",
-    "DoubleAgent",
-    "BestLineAgent",
-    "PersistentLineAgent",
-    "ValueAgent",
+    "AttCnnLineValueAgent",
+    "AttGraphSearchValueAgent",
+    "AttGraphValueAgent",
+    "AttOpenHandsValueAgent",
+    "AttSearchValueAgent",
+    "AttTableGraphSearchValueAgent",
+    "AttTileValueAgent",
     "BasicValueAgent",
+    "BestLineAgent",
+    "DominoAgent",
+    "DoubleAgent",
+    "GreedyAgent",
     "LineValueAgent",
     "LineValueAgentSmall",
+    "PersistentLineAgent",
+    "StupidAgent",
+    "ValueAgent",
 ]

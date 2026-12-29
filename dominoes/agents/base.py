@@ -40,31 +40,41 @@ class DominoAgent:
     """
 
     name = "dominoAgent"
+    # whether the game shows this agent every player's hand (see show_hands): cheating, for experiments
+    sees_all_hands = False
 
     def __init__(self, num_players: int, highest: int, device: str = "cpu", rng: np.random.Generator | None = None, **kwargs: Any):
         self.num_players = num_players
+        self._use_dominoes(highest)
+        self.device = device
+        self.rng = rng if rng is not None else np.random.default_rng()
+
+        self.hand = np.zeros(0, dtype=int)
+        self.hand_values = np.zeros((0, 2), dtype=int)
+        self.played: list[int] = []
+        self.dummy_available = highest
+        self.dummy_playable = False
+        self._reset_table_state()
+
+        self.setup(**kwargs)
+
+    def _use_dominoes(self, highest: int) -> None:
+        """Take the double-``highest`` set."""
         self.highest = highest
         self.dominoes = get_dominoes(highest)
         self.num_dominoes = num_dominoes(highest)
         self.domino_value = np.sum(self.dominoes, axis=1).astype(float)
         self.is_double = self.dominoes[:, 0] == self.dominoes[:, 1]
-        self.device = device
-        self.rng = rng if rng is not None else np.random.default_rng()
 
+    def _reset_table_state(self) -> None:
+        """Seat and per-player state arrays, sized for ``num_players``."""
         self.seat = 0
-        self.ego_shift = np.arange(num_players)
-        self.hand = np.zeros(0, dtype=int)
-        self.hand_values = np.zeros((0, 2), dtype=int)
-        self.played: list[int] = []
-        self.available = np.zeros(num_players, dtype=int)
-        self.hand_size = np.zeros(num_players, dtype=int)
-        self.cant_play = np.full(num_players, False)
-        self.didnt_play = np.full(num_players, False)
-        self.turn_counter = np.zeros(num_players, dtype=int)
-        self.dummy_available = highest
-        self.dummy_playable = False
-
-        self.setup(**kwargs)
+        self.ego_shift = np.arange(self.num_players)
+        self.available = np.zeros(self.num_players, dtype=int)
+        self.hand_size = np.zeros(self.num_players, dtype=int)
+        self.cant_play = np.full(self.num_players, False)
+        self.didnt_play = np.full(self.num_players, False)
+        self.turn_counter = np.zeros(self.num_players, dtype=int)
 
     def setup(self, **kwargs: Any) -> None:
         """Subclass hook for extra initialisation (called at the end of ``__init__``)."""
@@ -79,6 +89,29 @@ class DominoAgent:
         return {}
 
     # ------------------------------------------------------------- seating ---
+    def supports_table(self, num_players: int, highest: int) -> bool:
+        """Whether this agent can play at a table of ``num_players`` with this domino set."""
+        return num_players == self.num_players and highest == self.highest
+
+    def set_table(self, num_players: int, highest: int) -> None:
+        """Move to a table of ``num_players`` with a double-``highest`` set (between hands); resets the seat to 0.
+
+        Raises
+        ------
+        ValueError
+            If the agent can't play at that table (see :meth:`supports_table`).
+        """
+        if (num_players, highest) == (self.num_players, self.highest):
+            return
+        if not self.supports_table(num_players, highest):
+            raise ValueError(
+                f"{self.name} was built for {self.num_players} players and double-{self.highest}, not {num_players} players and double-{highest}"
+            )
+        if highest != self.highest:
+            self._use_dominoes(highest)
+        self.num_players = num_players
+        self._reset_table_state()
+
     def set_seat(self, seat: int) -> None:
         """Seat the agent; game-state arrays are rotated so this seat is index 0."""
         self.seat = seat
@@ -103,6 +136,9 @@ class DominoAgent:
 
     def line_played_on(self) -> None:
         """Subclass hook: called when another player plays on this agent's line."""
+
+    def show_hands(self, hands: list[npt.NDArray[np.int_]]) -> None:
+        """Subclass hook: every player's current hand, in seat order. Called before each :meth:`game_state` if ``sees_all_hands``."""
 
     # ---------------------------------------------------------- game state ---
     def check_turn_update(self, current_player: int | None, post_state: bool = False) -> bool:

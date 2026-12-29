@@ -61,9 +61,7 @@ time), use `results = league.play_games(num_games)`.
 ## Adding a trained agent to the league
 If you have trained an agent and saved the agent (with `agent.save`), then you
 can load it and add the agent to a league. Loaded agents have learning turned
-off, which is what you want for testing. Weights saved by older versions of
-this code (`.npy` files) need to be converted first with
-[`convert_legacy_weights.py`](../scripts/convert_legacy_weights.py).
+off, which is what you want for testing.
 ```
 parameter_file = r'/path/to/parameterFile.pt'
 line_value_agent = load_agent(parameter_file, device=league.device)

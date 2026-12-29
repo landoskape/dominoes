@@ -4,12 +4,11 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+import torch
 
 from dominoes import DominoGame, get_dominoes
-from dominoes.agents import DoubleAgent, GreedyAgent, PersistentLineAgent
+from dominoes.agents import BasicValueAgent, DoubleAgent, GreedyAgent, PersistentLineAgent
 from dominoes.live import DUMMY, IllegalMove, LiveHand, default_hand_sizes
-
-from helpers import legacy_agent
 
 HIGHEST = 9
 DOMS = get_dominoes(HIGHEST)
@@ -17,6 +16,14 @@ DOMS = get_dominoes(HIGHEST)
 
 def index_of(a, b):
     return int(np.flatnonzero((DOMS[:, 0] == min(a, b)) & (DOMS[:, 1] == max(a, b)))[0])
+
+
+def value_agent() -> BasicValueAgent:
+    """An untrained basic value agent with fixed weights (learning off)."""
+    torch.manual_seed(0)
+    agent = BasicValueAgent(4, HIGHEST)
+    agent.set_learning(False)
+    return agent
 
 
 def play_recorded_hand(game: DominoGame, seed: int):
@@ -71,12 +78,10 @@ class TestLiveHand(unittest.TestCase):
                 self.assertEqual(live.my_pips(), record.score[seat])
 
     def test_value_agent_advice_matches_its_play(self):
-        agent = legacy_agent("trainValueAgent_basicValueAgent_against_doubleAgent.npy")
-        game = DominoGame(HIGHEST, [agent, DoubleAgent, DoubleAgent, DoubleAgent], shuffle_agents=False)
+        game = DominoGame(HIGHEST, [value_agent(), DoubleAgent, DoubleAgent, DoubleAgent], shuffle_agents=False)
         for seed in range(3):
             record, _ = play_recorded_hand(game, seed)
-            advisor = legacy_agent("trainValueAgent_basicValueAgent_against_doubleAgent.npy")
-            follow(record, 0, advisor, check_advice=True)
+            follow(record, 0, value_agent(), check_advice=True)
 
     def test_line_agents_give_legal_advice(self):
         # Line agents replan every turn here, so their advice needn't match the game's play exactly.

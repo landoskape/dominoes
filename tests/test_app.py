@@ -22,7 +22,7 @@ class TestApp(unittest.TestCase):
         agents_dir.mkdir()
         torch.manual_seed(0)
         path = LineValueAgent(4, 9).save(agents_dir / "lineValueAgent")
-        saved = torch.load(path)
+        saved = torch.load(path, weights_only=False)
         del saved["parameters"]["line_feature_version"]
         torch.save(saved, agents_dir / "oldLineValueAgent.pt")
         self.client = TestClient(create_app(agents_dir, "*.pt", self.games))

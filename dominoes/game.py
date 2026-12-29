@@ -98,11 +98,12 @@ class DominoGame:
         for idx, agent in enumerate(agents):
             if isinstance(agent, type):
                 agent = agent(self.num_players, highest, device=device, rng=self.rng)
-            if agent.num_players != self.num_players or agent.highest != highest:
+            if not agent.supports_table(self.num_players, highest):
                 raise ValueError(
                     f"agent {idx} ({agent.name}) was built for {agent.num_players} players and double-{agent.highest}, "
                     f"not {self.num_players} players and double-{highest}"
                 )
+            agent.set_table(self.num_players, highest)
             agent.set_seat(idx)
             self.agents.append(agent)
         self.seat_order = list(range(self.num_players))  # seat -> original agent index
@@ -158,8 +159,10 @@ class DominoGame:
             order = self.rng.permutation(self.num_players)
             self.agents = [self.agents[i] for i in order]
             self.seat_order = [self.seat_order[i] for i in order]
-            for seat, agent in enumerate(self.agents):
-                agent.set_seat(seat)
+        for seat, agent in enumerate(self.agents):
+            # an agent that plays at several tables may have sat at another one since the last hand
+            agent.set_table(self.num_players, self.highest)
+            agent.set_seat(seat)
 
         deal = self._deal(hand_counter) if deal is None else [np.asarray(d, dtype=int) for d in deal]
         record = HandRecord(
@@ -207,6 +210,8 @@ class DominoGame:
 
     def _present_state(self, current_player: int, post_state: bool) -> None:
         for agent in self.agents:
+            if agent.sees_all_hands:
+                agent.show_hands([player.hand for player in self.agents])
             agent.game_state(self.state, current_player=current_player, post_state=post_state)
 
     def _do_turn(self, record: HandRecord) -> None:

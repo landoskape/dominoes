@@ -123,23 +123,15 @@ performance (I might get to coding this later).
 ### Meta-Parameters:
 - in_line_discount: temporal discounting for dominoes in each line
 - off_line_discount: temporal discounting for dominoes not in each line
-- line_temperature: varies how noisy the choice is for the "best line". In
-  practice, this isn't really used because it only picks the line with the
-  highest value rather than Thompson sampling or some other strategy...
 - max_line_length: this is the maximum number of dominoes to sequence together
-  into a possible line. If this is set to a high number, then the computation
-  time can become prohibitively long, especially for num_players/highest
-  combinations that lead to each agent having many dominoes in their line.
-- needs_line_update: boolean variable indicating whether the agent needs to
-  fully recompute all possible lines it can play (set to True at the beginning
-  of a new hand or if a different agent plays on this agents line).
-- use_smart_update: boolean variable indicating whether to use the efficient
-  update of all possible lines (see below).
+  into a possible line (default 12; `None` for no limit). The search for the
+  best line is exact and fast up to it, but without a limit it can still get
+  slow for very big hands (e.g. 20+ dominoes in a double-12 set).
 
 ### Measuring Line Value
 The best line agent adds an intermediary step to computing option value for 
-it's policy: the `line_value` method (used by `best_line`, which returns the
-best line and its value). Line value is composed of two components: the
+it's policy: the line value (`line_value` scores one line; `best_line` returns
+the best line and its value). Line value is composed of two components: the
 in-line value and the off-line value. 
 - in-line value: the total number of discounted points in a sequence of dominoes
   where the discount factor is applied once for every turn required to get to
@@ -150,27 +142,28 @@ in-line value and the off-line value.
   particular sequence (where the off_line_discount is applied as many times as
   there are turns in each sequence). 
 
-### Supporting Functions
-The best line agent depends on some supporting functions in the 
-[lines.py](../dominoes/lines.py) file:
-- construct_lines: takes as input the list of dominoes in the current
-  set, the list of indices of dominoes in an agent's hand, and whatever value
-  is available on the agent's line, and recursively creates a list of lists of
-  every possible sequence that the agent can play on it's own line. It stops
-  at a certain line length if the "max_length" input is specified.
-- update_lines: takes as input the previously computed list of sequences, along
-  with the index of the dominoe that was just played and a boolean "on_own"
-  indicating whether the dominoe was played on the agent's own line. It then
-  updates each sequence within the list of sequences if it includes the
-  dominoe that was played.
+### Finding the Best Line
+The best line agent searches for its best line afresh every turn with
+`best_line` in [lines.py](../dominoes/lines.py). It never lists the lines.
+It is a depth-first search compiled with numba that remembers only the best
+line found so far, and it skips any branch whose most optimistic score can't
+beat it (branch and bound), so the answer is the same as scoring every line.
+Two things keep it fast:
+- forced doubles: a line that reaches a value whose double is still in hand
+  plays the double next. A double costs no turn, so skipping it can never give
+  a higher score.
+- the bound: the score a branch could still reach is at most the discounted
+  pips already in it, plus the biggest remaining pips with the smallest
+  discounts they could get, for as many dominoes as `max_line_length` allows.
+
+`construct_lines` (which lists every line) is still in lines.py for tests and
+benchmarks.
 
 ## Advanced Strategy: Persistent-line Agent
 The persistent line agent is a slight variation of the best line agent. 
-Instead of choosing the best line on every turn (which requires lots of
-computation to recalculate all the possible lines, even with the efficient
-`update_lines` function), it chooses a best line once (at the beginning), and only
-updates it if the line is disrupted. This is a little bit faster (~20% faster
-when highest=9 and max_line_length=12) and results in small variation in 
-policy. For a comparison of their policy performance, see the 
+Instead of choosing the best line on every turn, it chooses a best line once
+(at the beginning), and only searches again if the line is disrupted. With
+the fast search this barely saves time any more, but it results in a small
+variation in policy. For a comparison of their policy performance, see the 
 [experiment](multiplayerElo.md) where their ELOs are compared in a special 
 league. 

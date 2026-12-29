@@ -78,7 +78,7 @@ class League:
 
     def add_agent(self, agent: DominoAgent) -> int:
         """Add an agent instance; returns its league index."""
-        if agent.num_players != self.num_players or agent.highest != self.highest:
+        if not agent.supports_table(self.num_players, self.highest):
             raise ValueError(
                 f"{agent.name} was built for {agent.num_players} players and double-{agent.highest}, "
                 f"but the league plays {self.num_players} players and double-{self.highest}"

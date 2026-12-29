@@ -163,7 +163,7 @@ class TestValueAgents(unittest.TestCase):
             torch.testing.assert_close(a, b)
 
     def test_registry_names_unique(self):
-        self.assertEqual(len(AGENTS), 9)
+        self.assertEqual(len(AGENTS), 16)
 
 
 if __name__ == "__main__":

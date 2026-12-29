@@ -40,6 +40,23 @@ def num_dominoes(highest: int) -> int:
     return (highest + 1) * (highest + 2) // 2
 
 
+def index_in_larger_set(highest: int, larger: int) -> npt.NDArray[np.int_]:
+    """Where each domino of a double-``highest`` set is listed in a double-``larger`` set.
+
+    Parameters
+    ----------
+    highest, larger : int
+        Highest pip value in each set, with ``highest <= larger``.
+
+    Returns
+    -------
+    (num_dominoes,) int array
+        Row in ``get_dominoes(larger)`` of every row of ``get_dominoes(highest)``.
+    """
+    first, second = get_dominoes(highest).T
+    return first * (larger + 1) - first * (first - 1) // 2 + second - first
+
+
 def hand_value(dominoes: npt.NDArray[np.int_], hand: npt.ArrayLike) -> int:
     """Total pips in a hand.
 

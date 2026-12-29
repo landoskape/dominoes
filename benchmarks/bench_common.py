@@ -3,30 +3,25 @@
 Decision points come from real games: a ``lineValueAgent`` (freshly
 initialised with a fixed seed, since line agents need retraining with the
 current line features) plays against rule agents, and each time it has a choice
-to make we keep a snapshot (hand, seat, lines, legal plays and the engine that
+to make we keep a snapshot (hand, seat, open value, legal plays and the engine that
 simulates them). The benchmarks then replay exactly those choices with the old
 and new code.
 """
 
-import copy
 import statistics
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
 import torch
 
 from dominoes import DominoGame
-from dominoes.agents import DoubleAgent, GreedyAgent, LineValueAgent, PersistentLineAgent
+from dominoes.agents import BasicValueAgent, DoubleAgent, GreedyAgent, LineValueAgent, PersistentLineAgent
 from dominoes.agents.base import GameEngine
 from dominoes.agents.value import ValueAgent
 
-ROOT = Path(__file__).resolve().parents[1]
-NETWORKS = ROOT / "experiments" / "savedNetworks"
-BASIC_WEIGHTS = NETWORKS / "trainValueAgent_basicValueAgent_against_doubleAgent.pt"
 HIGHEST = 9
 NUM_PLAYERS = 4
 
@@ -38,8 +33,6 @@ class Decision:
     hand: npt.NDArray[np.int_]
     seat: int
     available: int
-    line_sequence: list[list[int]]
-    line_direction: list[list[int]]
     locations: npt.NDArray[np.int_]
     dominoes: npt.NDArray[np.int_]
     engine: GameEngine
@@ -52,8 +45,17 @@ def devices() -> list[str]:
 
 def line_agent(device: str = "cpu", seed: int = 0, rng: np.random.Generator | None = None) -> LineValueAgent:
     """A line value agent with weights initialised from ``seed`` (the same weights on every device), learning off."""
+    return _seeded(LineValueAgent, device, seed, rng)
+
+
+def basic_agent(device: str = "cpu", seed: int = 0) -> BasicValueAgent:
+    """A basic value agent with weights initialised from ``seed``, learning off."""
+    return _seeded(BasicValueAgent, device, seed, None)
+
+
+def _seeded(agent_class: type[ValueAgent], device: str, seed: int, rng: np.random.Generator | None) -> ValueAgent:
     torch.manual_seed(seed)
-    agent = LineValueAgent(NUM_PLAYERS, HIGHEST, device="cpu", rng=rng)
+    agent = agent_class(NUM_PLAYERS, HIGHEST, device="cpu", rng=rng)
     agent.network.to(device)
     agent.device = device
     agent.set_learning(False)
@@ -75,8 +77,6 @@ def collect_decisions(num_hands: int = 20, seed: int = 0) -> list[Decision]:
                     hand=agent.hand.copy(),
                     seat=agent.seat,
                     available=int(agent.available[0]),
-                    line_sequence=copy.deepcopy(agent.line_sequence),
-                    line_direction=copy.deepcopy(agent.line_direction),
                     locations=locations,
                     dominoes=dominoes,
                     engine=engine,
@@ -96,9 +96,8 @@ def restore(agent: ValueAgent, decision: Decision) -> None:
     agent.set_seat(decision.seat)
     agent.hand = decision.hand
     agent.hand_values = agent.dominoes[decision.hand]
-    if hasattr(agent, "line_sequence"):
-        agent.line_sequence = decision.line_sequence
-        agent.line_direction = decision.line_direction
+    agent.available = agent.available.copy()
+    agent.available[0] = decision.available
 
 
 def sync(device: str) -> None:

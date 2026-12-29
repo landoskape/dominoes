@@ -3,8 +3,8 @@
 ``ValueAgent.option_values`` builds every legal play's input in numpy, moves
 the stack to the device once and runs one batched forward pass. Before, each
 play was simulated, moved to the device and run through the network on its own
-(``reference.serial_option_values``), and line features were computed with
-loops (``reference.line_features_loop``).
+(``reference.serial_option_values``), and line features were computed by
+listing the lines and summarising them with loops (``reference.line_features_enumerated``).
 
 Three parts:
 
@@ -13,8 +13,8 @@ A. Same answers: option values (max difference) and chosen play (agreement)
 B. Full option scoring time per decision: old vs. new, CPU vs. GPU.
 C. Network forward pass alone, batch size 1..256: where the GPU starts to win.
 
-The line value agent is freshly initialised from a fixed seed (line agents need
-retraining with the current features); the basic value agent uses trained weights.
+Both agents are freshly initialised from a fixed seed, so no trained weights
+are needed.
 
 Run from the repo root: ``python benchmarks/bench_option_scoring.py``.
 """
@@ -24,9 +24,8 @@ import argparse
 import numpy as np
 import torch
 
-from bench_common import BASIC_WEIGHTS, collect_decisions, devices, environment, fmt_time, line_agent, print_table, restore, time_it
-from dominoes import load_agent
-from reference import line_features_loop, serial_option_values, using_line_features
+from bench_common import basic_agent, collect_decisions, devices, environment, fmt_time, line_agent, print_table, restore, time_it
+from reference import line_features_enumerated, serial_option_values, using_line_features
 
 
 def score_all(agent, decisions, method) -> list[np.ndarray]:
@@ -42,19 +41,19 @@ def batched(agent, locations, dominoes, engine):
 
 
 def serial_loop_features(agent, locations, dominoes, engine):
-    with using_line_features(agent, line_features_loop):
+    with using_line_features(agent, line_features_enumerated):
         return serial_option_values(agent, locations, dominoes, engine)
 
 
 def batched_loop_features(agent, locations, dominoes, engine):
-    with using_line_features(agent, line_features_loop):
+    with using_line_features(agent, line_features_enumerated):
         return agent.option_values(locations, dominoes, engine)
 
 
 LINE_METHODS = {
     "old: serial + loop features": serial_loop_features,
     "batched + loop features": batched_loop_features,
-    "new: batched + vectorised features": batched,
+    "new: batched + numba features": batched,
 }
 BASIC_METHODS = {"old: serial": serial_option_values, "new: batched": batched}
 
@@ -68,7 +67,7 @@ def main(num_hands: int, repeats: int) -> None:
     agents = {}
     for device in devices():
         agents[("line", device)] = line_agent(device)
-        agents[("basic", device)] = load_agent(BASIC_WEIGHTS, device=device)
+        agents[("basic", device)] = basic_agent(device)
     methods = {"line": LINE_METHODS, "basic": BASIC_METHODS}
 
     # ---- A. same answers

@@ -5,8 +5,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from ..lines import construct_lines, update_lines
-from ..tiles import softmax
+from .. import lines
 from .base import DominoAgent, GameEngine
 
 
@@ -54,7 +53,8 @@ class BestLineAgent(DominoAgent):
     Every line it could build from its hand is scored as the discounted pips
     it would shed by playing the line, minus the discounted pips left over
     (see :meth:`line_value`). The first domino of the best line is valued at
-    that line's score; other plays are valued at their pips.
+    that line's score; other plays are valued at their pips. The best line is
+    searched for afresh every turn (:func:`dominoes.lines.best_line`).
 
     Attributes
     ----------
@@ -62,10 +62,9 @@ class BestLineAgent(DominoAgent):
         Discount per turn for pips shed along the line.
     off_line_discount : float
         Discount (per turn the line takes) on pips left in hand afterwards.
-    line_temperature : float
-        Softmax temperature over line values.
-    max_line_length : int
-        Longest line considered (line enumeration grows fast with hand size).
+    max_line_length : int or None
+        Longest line considered. None for no limit, which is exact but can be
+        slow for big hands.
     """
 
     name = "bestLineAgent"
@@ -73,35 +72,14 @@ class BestLineAgent(DominoAgent):
     def setup(self, **kwargs: Any) -> None:
         self.in_line_discount = 0.9
         self.off_line_discount = 0.7
-        self.line_temperature = 1.0
-        self.max_line_length = 12
-        self.needs_line_update = True
-        self.use_smart_update = True
-        self.line_sequence: list[list[int]] = [[]]
-        self.line_direction: list[list[int]] = [[]]
+        self.max_line_length: int | None = 12
 
     def special_parameters(self):
         return dict(
             in_line_discount=self.in_line_discount,
             off_line_discount=self.off_line_discount,
-            line_temperature=self.line_temperature,
             max_line_length=self.max_line_length,
         )
-
-    def init_hand(self) -> None:
-        self.needs_line_update = True
-
-    def line_played_on(self) -> None:
-        self.needs_line_update = True
-
-    def select_play(self, engine: GameEngine | None = None):
-        locations, dominoes = self.play_options()
-        if len(locations) == 0:
-            return None, None
-        choice = self.make_choice(self.option_value(locations, dominoes))
-        self.line_sequence, self.line_direction = update_lines(self.line_sequence, self.line_direction, int(dominoes[choice]), locations[choice] == 0)
-        self.needs_line_update = not self.use_smart_update
-        return int(dominoes[choice]), int(locations[choice])
 
     def option_value(self, locations, dominoes):
         value = self.domino_value[dominoes]
@@ -117,14 +95,7 @@ class BestLineAgent(DominoAgent):
 
     def best_line(self) -> tuple[list[int] | None, float | None]:
         """The best line from the hand onto this agent's own line, and its value."""
-        if self.needs_line_update:
-            self.line_sequence, self.line_direction = construct_lines(self.dominoes, self.hand, self.available[0], max_length=self.max_line_length)
-            self.needs_line_update = not self.use_smart_update
-        if self.line_sequence == [[]]:
-            return None, None
-        values = np.array([self.line_value(line) for line in self.line_sequence])
-        best = int(np.argmax(softmax(values / self.line_temperature)))
-        return self.line_sequence[best], values[best]
+        return lines.best_line(self.dominoes, self.hand, self.available[0], self.in_line_discount, self.off_line_discount, self.max_line_length)
 
     def line_value(self, line: list[int]) -> float:
         """Discounted pips shed by playing ``line``, minus discounted pips left in hand."""
@@ -150,11 +121,9 @@ class PersistentLineAgent(BestLineAgent):
         self.chosen_line: list[int] | None = None
 
     def init_hand(self) -> None:
-        super().init_hand()
         self.has_best_line = False
 
     def line_played_on(self) -> None:
-        super().line_played_on()
         self.has_best_line = False
 
     def select_play(self, engine: GameEngine | None = None):
@@ -178,7 +147,6 @@ class PersistentLineAgent(BestLineAgent):
 
     def _drop_line(self) -> None:
         self.has_best_line = False
-        self.needs_line_update = True
 
     def option_value(self, locations, dominoes):
         value = self.domino_value[dominoes]

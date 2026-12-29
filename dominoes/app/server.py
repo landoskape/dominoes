@@ -46,7 +46,7 @@ def find_saved_agents(directory: Path, pattern: str) -> dict[str, SavedAgent]:
     """
     found = {}
     for path in sorted(directory.glob(pattern)):
-        saved = torch.load(path, map_location="cpu")
+        saved = torch.load(path, map_location="cpu", weights_only=False)  # our own saves hold numpy values
         problem = incompatibility(saved)
         if problem is not None:
             print(f"Not offering {path.name}: {problem}")

@@ -88,8 +88,7 @@ played may not be the one they suggested.
 | `dominoes/agents/` | the base agent, hand-crafted agents, TD(lambda) value agents and their networks |
 | `dominoes/league.py`, `dominoes/elo.py` | the ELO league |
 | `experiments/` | scripts for the analyses in the docs (see [experiments/README.md](experiments/README.md)) |
-| `scripts/convert_legacy_weights.py` | converts weights saved by the pre-2026 code |
-| `tests/` | tests, including exact comparisons with the pre-refactor code |
+| `tests/` | tests, including the fast line search and TD(lambda) update against slow reference versions |
 | `benchmarks/` | speed comparisons of the hot paths with their earlier versions, on CPU and GPU |
 | `archive/` | the pointer-network work, which now lives in its own repository |
 
@@ -107,13 +106,10 @@ Training runs on the GPU when there is one; playing (leagues, the advisor)
 runs on the CPU, which is faster for choosing one play at a time (see
 `experiments/common.py` and `benchmarks/`).
 
-Line value agents trained before December 2026 can't be loaded: line feature
-2 changed (see `LineValueAgent.line_feature_version`), so they need
-retraining. Basic value agents saved by the old code (`.npy`) still convert with:
-
-```
-python scripts/convert_legacy_weights.py experiments/savedNetworks/trainValueAgent_basicValueAgent_*.npy
-```
+Line value agents trained with an earlier line feature version can't be loaded
+(see `LineValueAgent.line_feature_version`; version 3, from December 2026,
+enumerates the lines afresh for every state and forces doubles), so they need
+retraining. Weights saved by the pre-2026 code (`.npy`) can no longer be loaded.
 
 ## Tests
 
@@ -121,10 +117,9 @@ python scripts/convert_legacy_weights.py experiments/savedNetworks/trainValueAge
 python -m pytest
 ```
 
-`tests/test_legacy_parity.py` replays games, network outputs and TD(lambda)
-updates recorded from the pre-refactor code (`tests/legacy/make_fixtures.py`
-explains how). The tests that need trained weights are skipped on machines
-without them.
+The fast paths (line search, line features, batched option scoring and the
+TD(lambda) update) are checked against the slow versions they replaced, which
+are kept in `benchmarks/reference.py`. No test needs trained weights.
 
 ## Documentation
 Until I learn how to build a project page, the presentation and documentation

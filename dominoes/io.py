@@ -48,20 +48,15 @@ def load_agent(path: str | Path, device: str = "cpu", rng: np.random.Generator |
         If the file was saved by a version whose agent inputs differ from this
         one (see :func:`incompatibility`).
     """
-    saved = torch.load(path, map_location=device)
+    saved = torch.load(path, map_location=device, weights_only=False)  # our own saves hold numpy values
     problem = incompatibility(saved)
     if problem is not None:
         raise ValueError(f"can't load {path}: {problem}")
     prms = dict(saved["parameters"])
     cls = AGENTS[saved["agent"]]
-    agent = cls(
-        prms.pop("num_players"),
-        prms.pop("highest"),
-        device=device,
-        rng=rng,
-        output_dim=prms.pop("output_dim"),
-        predict_score=prms.pop("predict_score"),
-    )
+    num_players, highest = prms.pop("num_players"), prms.pop("highest")
+    init = {key: prms.pop(key) for key in cls.init_parameters if key in prms}  # settings added since it was saved keep their defaults
+    agent = cls(num_players, highest, device=device, rng=rng, **init)
     for key, value in prms.items():
         if not hasattr(agent, key):
             raise ValueError(f"{path} has unknown parameter {key!r} for {cls.__name__}")
