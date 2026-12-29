@@ -104,6 +104,43 @@ class TestLiveHand(unittest.TestCase):
         np.testing.assert_array_equal(live.hand, partial.hand)
         self.assertEqual(live.line_tiles, partial.line_tiles)
 
+    def test_best_run_is_laid_end_to_end(self):
+        # it starts at my open end, touching ends match, and it only uses my tiles; on my turn it starts with the advice
+        game = DominoGame(HIGHEST, [GreedyAgent] * 4, shuffle_agents=False)
+        record, _ = play_recorded_hand(game, 3)
+        checked = 0
+        for n in range(len(record.moves)):
+            live = follow(
+                SimpleNamespace(deal=record.deal, hand_number=record.hand_number, moves=record.moves[:n]), 0, GreedyAgent(4, HIGHEST), False
+            )
+            run = live.best_run()
+            if not run:
+                continue
+            checked += 1
+            self.assertEqual(run[0][0], live.state.available[0])
+            for tile, after in zip(run, run[1:]):
+                self.assertEqual(tile[1], after[0])
+            tiles = [index_of(*t) for t in run]
+            self.assertEqual(len(set(tiles)), len(tiles))
+            self.assertLessEqual(set(tiles), set(live.hand.tolist()))
+            if live.my_turn and live.advise()[0].line == 0:
+                self.assertEqual(tiles[0], live.advise()[0].domino)
+        self.assertGreater(checked, 10)
+
+    def test_ruled_out_never_covers_a_tile_they_hold(self):
+        # a pass shows what a player lacks, which must be true of the hands really dealt
+        game = DominoGame(HIGHEST, [GreedyAgent, DoubleAgent] * 2, shuffle_agents=False)
+        ruled_out = 0
+        for seed in range(5):
+            record, _ = play_recorded_hand(game, seed)
+            live = follow(record, 0, GreedyAgent(4, HIGHEST), check_advice=False)
+            played = [{d for p, d, _ in record.moves if p == seat} for seat in range(4)]
+            for seat in range(1, 4):
+                left = set(record.deal[seat]) - played[seat] - {index_of(record.hand_number, record.hand_number)}
+                self.assertFalse([d for d in left if live.ruled_out(seat, d)])
+                ruled_out += sum(live.ruled_out(seat, d) for d in range(len(DOMS)))
+        self.assertGreater(ruled_out, 0)
+
     def test_round_trip(self):
         game = DominoGame(HIGHEST, [GreedyAgent] * 4, shuffle_agents=False)
         record, _ = play_recorded_hand(game, 2)
@@ -152,6 +189,37 @@ class TestLiveRules(unittest.TestCase):
         live.play(index_of(4, 4), 1)
         self.assertTrue(live.my_turn)  # a double plays again
         self.assertEqual(live.line_tiles[1], [(9, 4), (4, 4)])
+
+    def test_correcting_my_hand_keeps_the_moves(self):
+        live = self.live
+        live.play(index_of(9, 3), 0)
+        live.play(index_of(9, 4), 1)
+        live.correct(my_hand=[index_of(9, 4), index_of(4, 4), index_of(0, 2)])  # it was 2|0, not 1|0
+        self.assertEqual(live.hand.tolist(), [index_of(4, 4), index_of(0, 2)])
+        self.assertEqual(len(live.moves), 2)
+        self.assertEqual(live.line_tiles[1], [(9, 4)])
+
+    def test_impossible_corrections_change_nothing(self):
+        live = self.live
+        live.play(index_of(9, 3), 0)
+        live.play(index_of(9, 4), 1)
+        before = live.to_dict()
+        with self.assertRaises(IllegalMove):
+            live.correct(my_hand=[index_of(4, 4), index_of(0, 1)])  # I've played 9|4
+        with self.assertRaises(IllegalMove):
+            live.correct(my_hand=[*self.mine, index_of(9, 3)])  # seat 0 has played 9|3
+        with self.assertRaises(ValueError):
+            live.correct(tiles_left=[50, 0, 50, 50])
+        self.assertEqual(live.to_dict(), before)
+        self.assertEqual(live.current_player, 2)
+
+    def test_correcting_tiles_left(self):
+        live = self.live
+        live.play(index_of(9, 3), 0)
+        live.correct(tiles_left=[11, 99, 14, 12])  # my own entry is ignored
+        self.assertEqual(live.state.hand_size.tolist(), [11, 3, 14, 12])
+        live.undo()
+        self.assertEqual(live.state.hand_size.tolist(), [12, 3, 14, 12])
 
     def test_blocked_hand_ends(self):
         live = self.live

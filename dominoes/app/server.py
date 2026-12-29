@@ -21,7 +21,7 @@ from ..agents import AGENTS
 from ..agents.base import DominoAgent
 from ..agents.value import ValueAgent
 from ..io import incompatibility, load_agent
-from ..live import DUMMY, IllegalMove, LiveHand, default_hand_sizes, domino_index, lower_is_better
+from ..live import DUMMY, IllegalMove, LiveHand, domino_index, lower_is_better
 
 STATIC = Path(__file__).parent / "static"
 
@@ -31,18 +31,21 @@ RULE_AGENTS = ["greedyAgent", "doubleAgent", "bestLineAgent", "persistentLineAge
 
 @dataclass
 class SavedAgent:
-    """A trained agent file and the table it was trained for."""
+    """A trained agent file and the tables it can play at: ranges of players and of highest dominoes."""
 
     path: Path
     agent: str
-    num_players: int
-    highest: int
+    min_players: int
+    max_players: int
+    min_highest: int
+    max_highest: int
 
 
 def find_saved_agents(directory: Path, pattern: str) -> dict[str, SavedAgent]:
     """Trained value agents in ``directory`` matching ``pattern``, keyed by file stem.
 
-    Files saved by an incompatible version are left out, with a note on the console.
+    Files saved by an incompatible version, and agents that need to see every
+    hand, are left out, with a note on the console.
     """
     found = {}
     for path in sorted(directory.glob(pattern)):
@@ -51,7 +54,14 @@ def find_saved_agents(directory: Path, pattern: str) -> dict[str, SavedAgent]:
         if problem is not None:
             print(f"Not offering {path.name}: {problem}")
             continue
-        found[path.stem] = SavedAgent(path, saved["agent"], saved["parameters"]["num_players"], saved["parameters"]["highest"])
+        if AGENTS[saved["agent"]].sees_all_hands:
+            print(f"Not offering {path.name}: it needs to see every player's hand")
+            continue
+        prms = saved["parameters"]
+        # agents that can move between tables were saved with the largest they can play at
+        players = (prms["num_players"],) * 2 if prms.get("max_players") is None else (2, prms["max_players"])
+        highest = (prms["highest"],) * 2 if prms.get("max_highest") is None else (1, prms["max_highest"])
+        found[path.stem] = SavedAgent(path, saved["agent"], *players, *highest)
     return found
 
 
@@ -65,6 +75,11 @@ class NewHand(BaseModel):
     hand_sizes: list[int]
     my_hand: list[tuple[int, int]]
     agent: str
+
+
+class Correction(BaseModel):
+    my_hand: list[tuple[int, int]] | None = None  # every tile I was dealt
+    tiles_left: list[int] | None = None  # what each seat holds now
 
 
 class Play(BaseModel):
@@ -92,6 +107,8 @@ class Table:
         raise HTTPException(400, f"unknown agent {name!r}")
 
     def save(self) -> None:
+        if not self.live.moves and not self.file.exists():
+            return  # nothing has happened yet
         self.games_dir.mkdir(parents=True, exist_ok=True)
         data = dict(started=self.started, players=self.players, agent_name=self.agent_name, **self.live.to_dict())
         self.file.write_text(json.dumps(data, indent=1))
@@ -108,6 +125,7 @@ def view(table: Table) -> dict:
 
     current = live.current_player
     advice = live.advise()
+    last = live.moves[-1] if live.moves else None
     value_label = "value"
     if isinstance(live.agent, ValueAgent) and live.agent.predict_score:
         value_label = "predicted pips left"
@@ -119,14 +137,18 @@ def view(table: Table) -> dict:
         highest=live.highest,
         my_seat=live.my_seat,
         start_value=live.start_value,
+        first_player=live.first_player,
         agent=table.agent_name,
         current_player=None if live.over else current,
         my_turn=live.my_turn,
+        goes_again=last is not None and last.domino is not None and not live.over and last.player == current,  # they played a double
         over=live.over,
         end_reason=live.end_reason,
         hand_sizes=live.state.hand_size.tolist(),
         my_hand=sorted((tile(d) for d in live.hand), key=lambda t: (-sum(t), t)),
         my_pips=live.my_pips(),
+        my_dealt=[tile(d) for d in live.my_hand],
+        my_run=[list(t) for t in live.best_run()],
         lines=[
             dict(
                 seat=seat,
@@ -140,7 +162,7 @@ def view(table: Table) -> dict:
         dummy=dict(tiles=[list(t) for t in live.dummy_tiles], open=int(live.state.dummy_available), playable=bool(live.state.dummy_playable)),
         open_lines=[] if live.over else [dict(line=line, value=value) for line, value in live.open_lines(current)],
         unseen=[tile(d) for d in live.unseen()],
-        legal=[] if live.over else [dict(domino=tile(d), line=line) for d, line in live.legal_plays()],
+        legal=[] if live.over else [dict(domino=tile(d), line=line, ruled_out=live.ruled_out(current, d)) for d, line in live.legal_plays()],
         advice=[dict(domino=tile(o.domino), line=o.line, value=o.value if np.isfinite(o.value) else None, recommended=o.recommended) for o in advice],
         value_label=value_label,
         lower_is_better=lower_is_better(live.agent),
@@ -149,7 +171,14 @@ def view(table: Table) -> dict:
     )
 
 
-def create_app(saved_agents_dir: Path, agent_pattern: str, games_dir: Path) -> FastAPI:
+def warm_up(path: Path) -> None:
+    """Load an agent and ask it for one play, so that the first real hand doesn't wait for that."""
+    highest, num_players = 9, 3
+    hand = [domino_index(highest, a, highest) for a in range(5)]
+    LiveHand(highest, num_players, 0, hand, highest, 0, [6, 5, 5], load_agent(path)).best_run()
+
+
+def create_app(saved_agents_dir: Path, agent_pattern: str, games_dir: Path, default_agent: str | None = None) -> FastAPI:
     """Build the app.
 
     Parameters
@@ -159,7 +188,10 @@ def create_app(saved_agents_dir: Path, agent_pattern: str, games_dir: Path) -> F
     agent_pattern : str
         Glob for the trained agent files to offer.
     games_dir : Path
-        Folder where each hand is saved as JSON.
+        Folder where each hand is saved as JSON, from its first move.
+    default_agent : str, optional
+        Name (file stem) of the trained agent to start on. The page falls back
+        to the others when it isn't there or can't play at the table.
 
     Returns
     -------
@@ -186,9 +218,14 @@ def create_app(saved_agents_dir: Path, agent_pattern: str, games_dir: Path) -> F
     @app.get("/api/config")
     def config():
         return dict(
+            default_agent=default_agent if default_agent in table.saved_agents else None,
             rule_agents=RULE_AGENTS,
-            trained_agents=[dict(name=k, agent=v.agent, num_players=v.num_players, highest=v.highest) for k, v in table.saved_agents.items()],
-            default_hand_sizes={f"{h},{n}": default_hand_sizes(h, n) for h in (6, 9, 12, 15) for n in range(2, 9)},
+            trained_agents=[
+                dict(
+                    name=k, agent=v.agent, min_players=v.min_players, max_players=v.max_players, min_highest=v.min_highest, max_highest=v.max_highest
+                )
+                for k, v in table.saved_agents.items()
+            ],
             dummy=DUMMY,
         )
 
@@ -236,6 +273,16 @@ def create_app(saved_agents_dir: Path, agent_pattern: str, games_dir: Path) -> F
         try:
             live.undo()
         except IllegalMove as err:
+            raise HTTPException(400, str(err))
+        return changed()
+
+    @app.post("/api/correct")
+    def correct(req: Correction):
+        live = require_hand()
+        try:
+            hand = None if req.my_hand is None else [domino_index(live.highest, a, b) for a, b in req.my_hand]
+            live.correct(hand, req.tiles_left)
+        except ValueError as err:
             raise HTTPException(400, str(err))
         return changed()
 

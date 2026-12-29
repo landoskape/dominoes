@@ -20,6 +20,7 @@ import numpy.typing as npt
 from .agents.base import DominoAgent
 from .agents.rules import StupidAgent
 from .agents.value import ValueAgent
+from .lines import best_line
 from .state import GameState
 from .tiles import get_dominoes, hand_value, num_dominoes
 
@@ -131,20 +132,26 @@ class LiveHand:
         if len(sizes) != num_players:
             raise ValueError(f"expected {num_players} hand sizes, got {len(sizes)}")
         sizes[first_player] -= 1
-        sizes[my_seat] = len(self.my_hand)
-        if np.any(sizes < 0) or sizes.sum() + 1 > self.num_dominoes:
-            raise ValueError(f"hand sizes {list(hand_sizes)} don't fit a double-{highest} set")
-        self.hand_sizes = sizes
-        if agent.num_players != num_players or agent.highest != highest:
+        self.hand_sizes = self._fitting_sizes(sizes, self.my_hand)
+        if not agent.supports_table(num_players, highest):
             raise ValueError(
                 f"{agent.name} was built for {agent.num_players} players and double-{agent.highest}, "
                 f"not {num_players} players and double-{highest}"
             )
+        agent.set_table(num_players, highest)
 
         self.moves: list[Move] = []
         self._reset()
 
     # ------------------------------------------------------------ helpers ---
+    def _fitting_sizes(self, sizes: npt.NDArray[np.int_], my_hand: list[int]) -> npt.NDArray[np.int_]:
+        """Hand sizes without the starting double, with my own taken from my hand. Raises if the set is too small for them."""
+        sizes = sizes.copy()
+        sizes[self.my_seat] = len(my_hand)
+        if np.any(sizes < 0) or sizes.sum() + 1 > self.num_dominoes:
+            raise ValueError(f"{sizes.sum() + 1} tiles were dealt, but a double-{self.highest} set has {self.num_dominoes}")
+        return sizes
+
     def index_of(self, a: int, b: int) -> int:
         """Index of the domino ``a|b`` (in either order)."""
         return domino_index(self.highest, a, b)
@@ -185,6 +192,10 @@ class LiveHand:
         candidates = self.hand.tolist() if player == self.my_seat else self.unseen()
         return [(d, line) for line, value in self.open_lines(player) for d in candidates if value in self.dominoes[d]]
 
+    def ruled_out(self, player: int, domino: int) -> bool:
+        """Whether ``player`` can't be holding ``domino``, because they passed when it would have fitted."""
+        return not self.lacks[player].isdisjoint(self.pips(domino))
+
     # -------------------------------------------------------------- moves ---
     def check(self, domino: int | None, line: int | None) -> None:
         """Raise :class:`IllegalMove` unless the current player can make this play."""
@@ -199,7 +210,7 @@ class LiveHand:
             return
         if not 0 <= domino < self.num_dominoes:
             raise IllegalMove(f"no domino {domino} in a double-{self.highest} set")
-        name = "{}|{}".format(*self.pips(domino))
+        name = "{1}|{0}".format(*self.pips(domino))  # higher end first
         if domino in self.state.played:
             raise IllegalMove(f"{name} has already been played")
         if player == self.my_seat and domino not in self.hand:
@@ -226,17 +237,50 @@ class LiveHand:
         """Take back the last move (the hand is replayed from the start without it)."""
         if not self.moves:
             raise IllegalMove("nothing to undo")
-        last = self.moves.pop()
-        self._reset()
-        for move in self.moves:
-            self._apply(move, record=False)
+        *moves, last = self.moves
+        self._replay(self.my_hand, self.hand_sizes, moves, check=False)
         return last
+
+    def correct(self, my_hand: Sequence[int] | None = None, tiles_left: Sequence[int] | None = None) -> None:
+        """Fix what was entered about the deal, keeping the moves made since.
+
+        Parameters
+        ----------
+        my_hand : sequence of int, optional
+            The dominoes I was dealt, counting the ones I've played since.
+        tiles_left : sequence of int, optional
+            Dominoes each seat holds now. The entry for my seat is ignored.
+
+        Raises
+        ------
+        ValueError
+            If the moves so far couldn't have happened with these hands. Nothing changes then.
+        """
+        dealt = self.my_hand if my_hand is None else [int(d) for d in my_hand if d != self.starting_double]
+        sizes = self.hand_sizes if tiles_left is None else self.hand_sizes + np.asarray(tiles_left, dtype=int) - self.state.hand_size
+        sizes = self._fitting_sizes(sizes, dealt)
+        moves = self.moves
+        before = self.my_hand, self.hand_sizes
+        try:
+            self._replay(dealt, sizes, moves, check=True)
+        except ValueError:
+            self._replay(*before, moves, check=False)
+            raise
+
+    def _replay(self, my_hand: list[int], hand_sizes: npt.NDArray[np.int_], moves: list[Move], check: bool) -> None:
+        self.my_hand, self.hand_sizes, self.moves = my_hand, hand_sizes, []
+        self._reset()
+        for move in moves:
+            if check and move.domino is not None:  # a pass stands even if the corrected hand could have played
+                self.check(move.domino, move.line)
+            self._apply(move)
 
     def _reset(self) -> None:
         self.state = GameState.start(self.start_value, self.starting_double, self.hand_sizes, self.first_player)
         self.hand = np.array(self.my_hand, dtype=int)
         self.line_tiles: list[list[tuple[int, int]]] = [[] for _ in range(self.num_players)]
         self.dummy_tiles: list[tuple[int, int]] = []
+        self.lacks: list[set[int]] = [set() for _ in range(self.num_players)]  # values each seat has shown it doesn't hold
         self.pass_streak = 0
         self.over = False
         self.end_reason: str | None = None
@@ -245,18 +289,19 @@ class LiveHand:
         self.agent.serve(self.hand)
         self.agent.init_hand()
 
-    def _apply(self, move: Move, record: bool = True) -> None:
+    def _apply(self, move: Move) -> None:
         player, domino, line = move.player, move.domino, move.line
+        if domino is None and player != self.my_seat:
+            self.lacks[player].update(value for _, value in self.open_lines(player))
         location = None if line is None else (DUMMY if line == DUMMY else (line - player) % self.num_players)
         result = self.state.apply(domino, location, player, self.dominoes)
         self.state = result.state
-        if record:
-            self.moves.append(move)
+        self.moves.append(move)
         self._advice = None
 
         if domino is not None:
             a, b = self.pips(domino)
-            tile = (a, b) if result.direction == 0 else (b, a)
+            tile = (a, b) if result.direction == 0 else (b, a)  # the end that touches the line comes first
             (self.dummy_tiles if line == DUMMY else self.line_tiles[line]).append(tile)
         if player == self.my_seat and domino is not None:
             self.hand = self.hand[self.hand != domino]
@@ -310,6 +355,28 @@ class LiveHand:
             for i in order
         ]
         return self._advice
+
+    def best_run(self, in_line_discount: float = 0.9, off_line_discount: float = 0.7, max_length: int = 16) -> list[tuple[int, int]]:
+        """A strong run of my dominoes along my own line, each turned so that touching ends match.
+
+        On my turn it assumes the recommended play, which is its first domino
+        when that goes on my own line. The settings are those of
+        :func:`dominoes.lines.best_line`; the agent may well play otherwise.
+        """
+        hand, open_value, run = self.hand.tolist(), int(self.state.available[self.my_seat]), []
+        advice = self.advise()
+        if advice:
+            hand.remove(advice[0].domino)
+            if advice[0].line == self.my_seat:
+                run.append(advice[0].domino)
+        after = sum(self.pips(run[0])) - open_value if run else open_value
+        run += best_line(self.dominoes, hand, after, in_line_discount, off_line_discount, max_length)[0] or []
+        laid = []
+        for domino in run:
+            open_end = sum(self.pips(domino)) - open_value
+            laid.append((open_value, open_end))
+            open_value = open_end
+        return laid
 
     def my_pips(self) -> int:
         """Pips left in my hand."""

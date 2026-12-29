@@ -66,14 +66,35 @@ web page in front of it:
 uv run python -m dominoes.app
 ```
 
-Then open http://127.0.0.1:8000. Set up the table (players in seat order,
-which one is you, who holds the starting double, the advisor), tap in your
-hand, then record each play as it happens. Each hand is saved as JSON in
-`live_games/`. Pass `--host 0.0.0.0` to reach it from other devices on your
-network.
+Then open http://127.0.0.1:8000. The players (in the order they play) are
+remembered, so each hand goes:
 
-Trained agents only fit the table they were trained for (the saved ones are
-4 players, double-9); rule-based agents work at any table. Line-building
+1. Pick the double that starts the round and tap your tiles. The next hand
+   moves on to the next double down.
+2. Say who started. This is skipped when you hold the double: you're first, and
+   the first suggestion is up.
+3. Tap what each player did, one tap per tile and line. Faded tiles are ones
+   that player can't have, because they passed when it would have fitted.
+   **Enter** takes the main button (on your turn, the best play), **P** records
+   a pass and **U** undoes.
+
+Got something wrong? Undo goes back as far as you like, "Fix my tiles" corrects
+your hand without losing the moves since, and tapping a player's tile count
+corrects that. In "Players & settings" you can change the advisor, show dots
+instead of numbers, and match the colour of each number to your own set.
+
+Under your tiles, "a good run for your line" is one strong way to lay them end
+to end (`dominoes.lines.best_line`), starting with the suggested play when that
+goes on your own line. The advisor doesn't plan with it, so it may play
+otherwise.
+
+Each hand is saved as JSON in `live_games/` from its first move. Pass
+`--host 0.0.0.0` to reach the app from other devices on your network.
+
+The advisor starts on the round 2 Search agent, the best or tied for best at
+every table in the December 2026 leagues (`--default-agent` changes it). The
+list only shows trained agents that can play at the table you set up. An agent trained at a mix of tables (e.g. 3–5 players with 9s and 12s) can
+play at any of them; rule-based agents work at any table. Line-building
 agents re-plan from scratch every turn here, because the hand you actually
 played may not be the one they suggested.
 
@@ -84,7 +105,7 @@ played may not be the one they suggested.
 | `dominoes/tiles.py` | the domino set and basic helpers |
 | `dominoes/state.py` | `GameState`: the public state of a hand and the rule for applying a play |
 | `dominoes/game.py` | `DominoGame`: runs hands between agents and records them |
-| `dominoes/lines.py` | enumerating and updating the lines a player can build from their hand |
+| `dominoes/lines.py` | the lines a player can build from their hand: the best one, and features summarising them all |
 | `dominoes/agents/` | the base agent, hand-crafted agents, TD(lambda) value agents and their networks |
 | `dominoes/league.py`, `dominoes/elo.py` | the ELO league |
 | `experiments/` | scripts for the analyses in the docs (see [experiments/README.md](experiments/README.md)) |
