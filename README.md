@@ -58,48 +58,18 @@ print(league.elo)
 
 ## Advisor app (playing against people)
 
-`dominoes.live.LiveHand` follows a real hand, entered one move at a time,
-and has an agent rank your legal plays on your turn. `dominoes.app` puts a
-web page in front of it:
+The advisor app follows a real hand as you tap in what everyone plays, and
+suggests a play on your turn:
 
 ```
 uv run python -m dominoes.app
 ```
 
-Then open http://127.0.0.1:8000. The players (in the order they play) are
-remembered, so each hand goes:
+Then open http://127.0.0.1:8000. See [the advisor app](docs/advisorApp.md) for
+how to use it, including from your phone.
 
-1. Pick the double that starts the round and tap your tiles. The next hand
-   moves on to the next double down.
-2. Say who started. This is skipped when you hold the double: you're first, and
-   the first suggestion is up.
-3. Tap what each player did, one tap per tile and line. Faded tiles are ones
-   that player can't have, because they passed when it would have fitted.
-   **Enter** takes the main button (on your turn, the best play), **P** records
-   a pass and **U** undoes.
-
-Got something wrong? Undo goes back as far as you like, "Fix my tiles" corrects
-your hand without losing the moves since, and tapping a player's tile count
-corrects that. In "Players & settings" you can change the advisor, show dots
-instead of numbers, and match the colour of each number to your own set.
-
-Under your tiles, "a good run for your line" is one strong way to lay them end
-to end (`dominoes.lines.best_line`), starting with the suggested play when that
-goes on your own line. The advisor doesn't plan with it, so it may play
-otherwise.
-
-Each hand is saved as JSON in `live_games/` from its first move. Pass
-`--host 0.0.0.0` to reach the app from other devices on your network.
-
-The advisor starts on `search`, the best or tied for best at every table in the
-December 2026 leagues (`--default-agent` changes it). The list has the trained
-agents in [agents/](agents/README.md) and the rule-based ones. If you have
-trained others, "Show all trained agents" adds the ones in
-`experiments/savedNetworks`. It only lists agents that can play at the table you
-set up: one trained at a mix of tables (e.g. 3–5 players with 9s and 12s) can
-play at any of them, and rule-based agents work at any table. Line-building
-agents re-plan from scratch every turn here, because the hand you actually
-played may not be the one they suggested.
+Underneath is `dominoes.live.LiveHand`, which follows a hand entered one move at
+a time and has an agent rank your legal plays on your turn.
 
 ## Layout
 
@@ -153,8 +123,8 @@ python -m pytest
 
 The fast paths (line search, line features, batched option scoring and the
 TD(lambda) update) are checked against the slow versions they replaced, which
-are kept in `benchmarks/reference.py`. The only
-trained weights the tests need are `agents/search.pt`.
+are kept in `benchmarks/reference.py`. The only trained weights the tests need
+are `agents/search.pt`.
 
 ## Documentation
 Until I learn how to build a project page, the presentation and documentation
@@ -171,6 +141,7 @@ the agents I have developed. This is a list of them with links to the file.
     - [Multiplayer ELO System](docs/multiplayerElo.md)
     - [Tutorials and basic usage](docs/tutorials.md)
     - [Basic analysis (does table position matter?)](docs/basicAnalysis.md)
+    - [The advisor app (playing against people)](docs/advisorApp.md)
 2. Reinforcement Learning Agents
    - [The TD-Lambda Algorithm](docs/TDLambdaAgents.md)
 
