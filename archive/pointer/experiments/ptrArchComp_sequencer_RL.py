@@ -198,7 +198,7 @@ def trainTestModel():
             baseline_input, baseline_selection, baseline_available, baseline_rewards = baseline_data
 
         # Create an optimizer, Adam with weight decay is pretty good
-        optimizers = [torch.optim.Adam(net.parameters(), lr=1e-4, weight_decay=1e-6) for net in nets]
+        optimizers = [torch.optim.Adam(net.parameters(), lr=3e-4, weight_decay=1e-7) for net in nets]
 
         for epoch in tqdm(range(trainEpochs)):
             # generate input batch
@@ -455,12 +455,12 @@ def plotResults(results, args):
         adata = median_filter(results["trainRewardBaseline"][:, idx], size=(10, 1))
         cdata = np.mean(adata, axis=1)
         sdata = np.std(adata, axis=1)
-        ax[0].plot(range(args.train_epochs), cdata, color=cmap(idx), lw=1.2, label=name)
-        ax[0].fill_between(range(args.train_epochs), cdata + sdata / 2, cdata - sdata / 2, edgecolor="none", facecolor=(cmap(idx), 0.3))
-    ax[0].set_ylabel(f"Total Reward (N={numRuns})")
-    ax[0].set_title("Training Performance (Exploit)")
-    ax[0].legend(loc="best", fontsize=9)
-    ax[0].set_xticks([0, 2500, 5000, 7500, 10000])
+        ax.plot(range(args.train_epochs), cdata, color=cmap(idx), lw=1.2, label=name)
+        ax.fill_between(range(args.train_epochs), cdata + sdata / 2, cdata - sdata / 2, edgecolor="none", facecolor=(cmap(idx), 0.3))
+    ax.set_ylabel(f"Total Reward (N={numRuns})")
+    ax.set_title("Training Performance (Exploit)")
+    ax.legend(loc="best", fontsize=9)
+    ax.set_xticks([0, 2500, 5000, 7500, 10000])
 
     if not (args.nosave):
         plt.savefig(str(figsPath / getFileName("trainPerformanceExploit")))
