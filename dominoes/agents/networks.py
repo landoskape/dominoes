@@ -311,7 +311,9 @@ class PipGraph(nn.Module):
         self.pip_norm, self.domino_norm, self.inbox_norm = norms(), norms(), norms()
         self.out_norm = nn.LayerNorm(width)
 
-    def forward(self, pip_features: torch.Tensor, domino_features: torch.Tensor, present: torch.Tensor, context: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(
+        self, pip_features: torch.Tensor, domino_features: torch.Tensor, present: torch.Tensor, context: torch.Tensor | None = None
+    ) -> torch.Tensor:
         """Domino vectors ``(batch, num_dominoes, width)`` from ``(batch, values, features)`` and ``(batch, num_dominoes, features)``.
 
         ``present`` is 1 for dominoes that send messages, else 0; ``context``

@@ -3,7 +3,6 @@ import getpass
 import socket
 from pathlib import Path
 
-
 PATH_REGISTRY = {
     "ZandauZand": Path("C:/Users/andrew/Documents/machineLearning"),
     "atlandau": Path("/n/home05/atlandau/machine_learning"),

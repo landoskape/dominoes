@@ -182,7 +182,9 @@ def line_features_vectorised(agent: LineValueAgent, lines: Lines, hand: npt.NDAr
 
 
 # ------------------------------------------- 3. best line, scoring every line ---
-def best_line_listed(agent: BestLineAgent, hand, available: int, max_length: int | None, force_doubles: bool = False) -> tuple[list[int] | None, float | None]:
+def best_line_listed(
+    agent: BestLineAgent, hand, available: int, max_length: int | None, force_doubles: bool = False
+) -> tuple[list[int] | None, float | None]:
     """The first highest-scoring line, by listing every line and scoring each with ``agent.line_value``.
 
     This is what ``BestLineAgent.best_line`` did before ``dominoes.lines.best_line``

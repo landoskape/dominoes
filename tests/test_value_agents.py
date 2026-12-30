@@ -84,8 +84,12 @@ class TestLineFeatures(unittest.TestCase):
         agent = line_agent()
         for i, (hand, available) in enumerate(self.cases(agent)):
             with self.subTest(case=i):
-                unlimited = line_features(agent.dominoes, hand, available, agent.in_line_discount, agent.off_line_discount, agent.line_temperature, None)
-                whole_hand = line_features(agent.dominoes, hand, available, agent.in_line_discount, agent.off_line_discount, agent.line_temperature, len(hand) + 1)
+                unlimited = line_features(
+                    agent.dominoes, hand, available, agent.in_line_discount, agent.off_line_discount, agent.line_temperature, None
+                )
+                whole_hand = line_features(
+                    agent.dominoes, hand, available, agent.in_line_discount, agent.off_line_discount, agent.line_temperature, len(hand) + 1
+                )
                 np.testing.assert_array_equal(unlimited, whole_hand)
 
     def test_cached_per_hand(self):
@@ -384,7 +388,10 @@ class TestSeveralDominoSets(unittest.TestCase):
                 agent.set_learning(True)
                 agent.prob_save_for_replay = 0.3
                 before = {k: p.detach().clone() for k, p in agent.network.named_parameters()}
-                games = {(n, h): dominoes.DominoGame(h, [agent] + [GreedyAgent] * (n - 1), rng=np.random.default_rng(n)) for n, h in ((3, 9), (4, 12), (5, 9))}
+                games = {
+                    (n, h): dominoes.DominoGame(h, [agent] + [GreedyAgent] * (n - 1), rng=np.random.default_rng(n))
+                    for n, h in ((3, 9), (4, 12), (5, 9))
+                }
                 for table in ((3, 9), (4, 12), (5, 9), (3, 9)):  # a game reused after the agent sat at other tables
                     games[table].play_hand()
                     self.assertEqual((agent.num_players, agent.highest, agent.num_dominoes), (*table, len(get_dominoes(table[1]))))

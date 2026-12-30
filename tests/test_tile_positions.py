@@ -15,7 +15,9 @@ class TestTilePositions(unittest.TestCase):
     def hands(self):
         """One hand at each of several tables, with its agents."""
         for seed in range(6):
-            game = dominoes.DominoGame(9, [DoubleAgent, GreedyAgent, GreedyAgent, DoubleAgent][: 3 + seed % 2], shuffle_agents=False, rng=np.random.default_rng(seed))
+            game = dominoes.DominoGame(
+                9, [DoubleAgent, GreedyAgent, GreedyAgent, DoubleAgent][: 3 + seed % 2], shuffle_agents=False, rng=np.random.default_rng(seed)
+            )
             game.play_hand()
             yield game, game.hands[0]
 

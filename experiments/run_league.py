@@ -24,7 +24,17 @@ import numpy as np
 from dominoes import League, load_agent
 from dominoes.agents import BestLineAgent, DominoAgent, DoubleAgent, GreedyAgent, PersistentLineAgent, StupidAgent
 
-from experiments.common import PLAY_DEVICE, FIGURES, RESULTS, ensure_dirs, final_estimate, latest_run, latest_run_for_table, value_agent_name, weights_path
+from experiments.common import (
+    PLAY_DEVICE,
+    FIGURES,
+    RESULTS,
+    ensure_dirs,
+    final_estimate,
+    latest_run,
+    latest_run_for_table,
+    value_agent_name,
+    weights_path,
+)
 
 # (label, function that adds `num` copies to the league and returns their indices)
 Group = tuple[str, Callable[[League, int], list[int]]]

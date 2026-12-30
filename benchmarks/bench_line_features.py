@@ -69,7 +69,10 @@ def main(num_hands: int, num_stress: int, repeats: int) -> None:
     for force, lines_per_case in ((True, forced_lines), (False, all_lines)):
         old = [line_features_loop(agent, lines, hand)[:, hand] for lines, (hand, _) in zip(lines_per_case, cases)]
         new = [kernel(agent, hand, available, force)[:, hand] for hand, available in cases]
-        rows.append([("forced doubles" if force else "every line")] + [f"{max(float(np.max(np.abs(o[i] - n[i]), initial=0.0)) for o, n in zip(old, new)):.1e}" for i in range(6)])
+        rows.append(
+            ["forced doubles" if force else "every line"]
+            + [f"{max(float(np.max(np.abs(o[i] - n[i]), initial=0.0)) for o, n in zip(old, new)):.1e}" for i in range(6)]
+        )
     print_table(["lines"] + NAMES, rows)
 
     # ---- B. timing
@@ -81,7 +84,9 @@ def main(num_hands: int, num_stress: int, repeats: int) -> None:
         if not subset:
             continue
         t_old = time_it(
-            lambda: [line_features_vectorised(agent, construct_lines(agent.dominoes, h, a, max_length=agent.max_line_length)[0], h) for (h, a), _ in subset],
+            lambda: [
+                line_features_vectorised(agent, construct_lines(agent.dominoes, h, a, max_length=agent.max_line_length)[0], h) for (h, a), _ in subset
+            ],
             repeats=repeats,
         )
         t_all = time_it(lambda: [kernel(agent, h, a, False) for (h, a), _ in subset], repeats=repeats)

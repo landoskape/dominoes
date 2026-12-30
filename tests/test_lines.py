@@ -27,7 +27,9 @@ class TestBestLine(unittest.TestCase):
                 for force_doubles in (False, True):
                     for i, (hand, available) in enumerate(self.cases(highest)):
                         with self.subTest(highest=highest, max_length=max_length, force_doubles=force_doubles, case=i):
-                            line, score = best_line(agent.dominoes, hand, available, agent.in_line_discount, agent.off_line_discount, max_length, force_doubles)
+                            line, score = best_line(
+                                agent.dominoes, hand, available, agent.in_line_discount, agent.off_line_discount, max_length, force_doubles
+                            )
                             expected_line, expected_score = reference.best_line_listed(agent, hand, available, max_length, force_doubles)
                             self.assertEqual(line, expected_line)
                             if expected_score is not None:
@@ -62,7 +64,8 @@ class TestCappedLineFeatures(unittest.TestCase):
         dominoes = get_dominoes(12)
         cases = [(rng.choice(len(dominoes), size=30, replace=False), int(rng.integers(13))) for _ in range(20)]
         narrow, wide = (
-            np.stack([capped_line_features(dominoes, hand, available, *self.settings, width) for hand, available in cases], axis=1) for width in (100, 1000)
+            np.stack([capped_line_features(dominoes, hand, available, *self.settings, width) for hand, available in cases], axis=1)
+            for width in (100, 1000)
         )
         for feature in range(6):
             with self.subTest(feature=feature):

@@ -150,7 +150,9 @@ def line_features(
     double = ends[:, 0] == ends[:, 1]
     value = ends.sum(axis=1).astype(np.float64)
     max_length = len(hand) if max_length is None else int(max_length)
-    return _line_features(ends, value, double, int(available), max_length, float(in_line_discount), float(off_line_discount), float(temperature), bool(force_doubles))
+    return _line_features(
+        ends, value, double, int(available), max_length, float(in_line_discount), float(off_line_discount), float(temperature), bool(force_doubles)
+    )
 
 
 @njit(cache=True)
@@ -474,7 +476,9 @@ def best_line(
     double = ends[:, 0] == ends[:, 1]
     value = ends.sum(axis=1).astype(np.float64)
     max_length = len(hand) if max_length is None else min(int(max_length), len(hand))
-    seq, length, score = _best_line(ends, value, double, int(available), max_length, float(in_line_discount), float(off_line_discount), bool(force_doubles))
+    seq, length, score = _best_line(
+        ends, value, double, int(available), max_length, float(in_line_discount), float(off_line_discount), bool(force_doubles)
+    )
     if length == 0:
         return None, None
     return hand[seq[:length]].tolist(), float(score)
