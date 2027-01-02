@@ -2,17 +2,22 @@
 *.pkl
 *.npy
 *.pt
+!/agents/*.pt
+experiments/savedPositions/
+experiments/savedResults/
+wandb/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
+.DS_Store
 
 # C extensions
 *.so
 
 # VsCode
-.vscode/*
+.vscode/
 
 # Distribution / packaging
 .Python
@@ -158,3 +163,12 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# Reference fixtures for tests are committed on purpose
+!tests/fixtures/*.pt
+
+# Hands recorded by the advisor app
+live_games/
+
+# local Claude Code settings
+.claude/

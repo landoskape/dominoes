@@ -11,46 +11,120 @@ I developed the repository to accomplish two main goals:
 2. Teach myself about deep reinforcement learning tools and standard coding
    practices. 
 
-## Requirements
+## Installation
 
-This repository requires several packages that are available for download via
-the standard methods, including conda or pip. First, clone this repository to 
-your computer. Then, in a command window, change directory to wherever you 
-cloned the repository and use the `environment.yml` file to create a new conda 
-environment. Note: I highly recommend using mamba instead of conda. The best 
-way to do that is with 
-[miniforge](https://github.com/conda-forge/miniforge#mambaforge) but if you 
-want to use an existing conda setup then instructions are 
-[here](https://mamba.readthedocs.io/en/latest/mamba-installation.html#mamba-install).
-If you are using conda instead of mamba, replace `mamba` with `conda`, they 
-work identically (except mamba is faster!).
+Clone the repository and install it with [uv](https://docs.astral.sh/uv/):
 
 ```
 cd /path/to/cloned/repository
-mamba env create -f environment.yml
+uv sync
 ```
 
-Note: I have tested and developed this code on a Windows 10 machine so cannot 
-guarantee that it works on other operating systems. I think most compatibility
-issues will relate to pytorch and nvidia tools, so if the environment creation 
-fails, I would recommend commenting out the lines in the `environment.yml` 
-file related to pytorch, (`pytorch`, `torchvision`, `torchaudio`, 
-`pytorch-cuda=12.1`), creating the environment as above, then installing the 
-torch packages as recommended from the  
-[pytorch website](https://pytorch.org/get-started/locally/). Note that for you
-to use your GPU (if it's installed), the pytorch-cuda version needs to be the 
-same as whatever is installed on your computer. To figure this out, open a 
-command prompt and type `nvidia-smi`. It'll show you the CUDA Version in the 
-top right if it's installed. 
+This creates `.venv` with Python 3.12, the package (editable), and the `dev`
+(tests, black) and `app` (advisor web app) dependency groups; skip a group with
+e.g. `uv sync --no-group app`. Run anything inside it with `uv run`, e.g.
+`uv run python -m experiments.train_value_agent --help` or `uv run pytest`, or
+activate `.venv` first.
+
+On Windows and Linux, PyTorch comes from the CUDA 13.2 build index (see
+`[tool.uv.sources]` in `pyproject.toml`); it needs an NVIDIA driver recent
+enough for CUDA 13.2 (`nvidia-smi` shows the highest CUDA version your driver
+supports). To use another build, change the index URL there (e.g. `cu126`, or
+`cpu`) and run `uv sync` again. macOS gets the regular PyPI build.
+
+## Quick start
+
+```python
+import dominoes
+from dominoes.agents import DoubleAgent, GreedyAgent, PersistentLineAgent
+
+# a game between four agents (classes are instantiated for you)
+game = dominoes.DominoGame(highest=9, agents=[GreedyAgent, DoubleAgent, PersistentLineAgent, GreedyAgent])
+game.play_game()  # one hand per starting double, 9|9 down to 0|0
+print(game.score)  # pips left at the end of each hand; low total wins
+print(game.total_score, game.winner)
+
+# a trained TD(lambda) agent (see "Trained agents" below)
+agent = dominoes.load_agent("agents/search.pt")
+
+# an ELO league
+league = dominoes.League(highest=9, num_players=4)
+league.add_agent(agent)
+league.add_agent_type(PersistentLineAgent, 3, max_line_length=12)
+league.add_agent_type(DoubleAgent, 4)
+results = league.play_games(500)
+print(league.elo)
+```
+
+## Advisor app (playing against people)
+
+The advisor app follows a real hand as you tap in what everyone plays, and
+suggests a play on your turn:
 
 ```
-mamba create -n dominoes
-mamba activate dominoes
-pip install <package_name> # go in order through the environment.yml file, ignore the pytorch packages
-
-# use whatever line of code is suggested from the pytorch website:
-mamba install pytorch torchvision torchaudio pytorch-cuda=11.8 -c pytorch -c nvidia
+uv run python -m dominoes.app
 ```
+
+Then open http://127.0.0.1:8000. See [the advisor app](docs/advisorApp.md) for
+how to use it, including from your phone.
+
+Underneath is `dominoes.live.LiveHand`, which follows a hand entered one move at
+a time and has an agent rank your legal plays on your turn.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `dominoes/tiles.py` | the domino set and basic helpers |
+| `dominoes/state.py` | `GameState`: the public state of a hand and the rule for applying a play |
+| `dominoes/game.py` | `DominoGame`: runs hands between agents and records them |
+| `dominoes/lines.py` | the lines a player can build from their hand: the best one, and features summarising them all |
+| `dominoes/agents/` | the base agent, hand-crafted agents, TD(lambda) value agents and their networks |
+| `dominoes/league.py`, `dominoes/elo.py` | the ELO league |
+| `agents/` | the trained agent to use, and how it was made (see [agents/README.md](agents/README.md)) |
+| `experiments/` | scripts for the analyses in the docs (see [experiments/README.md](experiments/README.md)) |
+| `tests/` | tests, including the fast line search and TD(lambda) update against slow reference versions |
+| `benchmarks/` | speed comparisons of the hot paths with their earlier versions, on CPU and GPU |
+| `archive/` | the pointer-network work, which now lives in its own repository |
+
+## Trained agents
+
+The best agent so far is in the repository: [agents/search.pt](agents/README.md)
+plays double-nine and double-twelve. Other trained weights are not in git. They
+live in `experiments/savedNetworks`, are written by
+`experiments/train_value_agent.py`, and load with `dominoes.load_agent`. To
+train a line value agent:
+
+```
+python -m experiments.train_value_agent --agent lineValueAgent --opponents doubleAgent --games 3000
+```
+
+One agent can learn several table sizes and domino sets, by drawing them at
+random for each game (`--search-width` keeps the big double-twelve hands fast):
+
+```
+python -m experiments.train_value_agent --agent attSearchValueAgent --highest 9 12 --num-players 3 4 5 --search-width 100 --games 10000
+```
+
+Training runs on the GPU when there is one; playing (leagues, the advisor)
+runs on the CPU, which is faster for choosing one play at a time (see
+`experiments/common.py` and `benchmarks/`).
+
+Line value agents trained with an earlier line feature version can't be loaded
+(see `LineValueAgent.line_feature_version`; version 3, from December 2026,
+enumerates the lines afresh for every state and forces doubles), so they need
+retraining. Weights saved by the pre-2026 code (`.npy`) can no longer be loaded.
+
+## Tests
+
+```
+python -m pytest
+```
+
+The fast paths (line search, line features, batched option scoring and the
+TD(lambda) update) are checked against the slow versions they replaced, which
+are kept in `benchmarks/reference.py`. The only trained weights the tests need
+are `agents/search.pt`.
 
 ## Documentation
 Until I learn how to build a project page, the presentation and documentation
@@ -58,23 +132,21 @@ of this repository is going to live on markdown files in the [docs](docs)
 folder. These files explain how to use this repository and present analyses of
 the agents I have developed. This is a list of them with links to the file.
 
-### Documentation for Dominoes Package and Experiments
 1. Groundwork for Dominoes in Python
-    - [Rules of the game](docs/dominoeRules.md) -- (not written yet, sorry!)
+    - [Rules of the game](docs/dominoeRules.md)
     - [Gameplay object](docs/gameplay.md)
     - Dominoe Agents (Code structure and hand-crafted policies)
         - [Anatomy of a dominoe agent](docs/agents.md)
         - [Basic policies](docs/basicPolicies.md)
     - [Multiplayer ELO System](docs/multiplayerElo.md)
     - [Tutorials and basic usage](docs/tutorials.md)
+    - [Basic analysis (does table position matter?)](docs/basicAnalysis.md)
+    - [The advisor app (playing against people)](docs/advisorApp.md)
 2. Reinforcement Learning Agents
    - [The TD-Lambda Algorithm](docs/TDLambdaAgents.md)
 
-### Documentation for Pointer Network Experiments
-1. [Toy Problem (& intro to pointer networks)](docs/pointerDemonstration.md)
-2. [Novel Architecture Comparison on Toy Problem](docs/pointerArchitectureComparison.md)
-3. [Tests on the Traveling Salesman Problem](docs/pointerArchComp_TSP.md)
-4. [A Novel Complex Sequencing Problem](docs/pointerSequencer.md)
+The pointer-network documentation moved to [archive/pointer/docs](archive/pointer/docs)
+along with its code; that project now lives in its own repository.
 
 ## Contributing
 Feel free to contribute to this project by opening issues or submitting pull 

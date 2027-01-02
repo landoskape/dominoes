@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3d33">
+<title>Dominoes advisor</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Dominoes advisor</h1>
+  <div class="bar-actions" id="bar-actions"></div>
+</header>
+
+<main>
+  <!-- the players and settings: only needed once -->
+  <section id="screen-players" class="screen" hidden>
+    <h2>Who's playing?</h2>
+    <div class="field">
+      <label>Set</label>
+      <div class="seg" id="set-choice"></div>
+    </div>
+    <div class="field">
+      <label>Players, in the order they play</label>
+      <div class="players-head"><span>Name</span><span>Me</span><span></span></div>
+      <div id="players"></div>
+      <button class="link" id="add-player">+ Add player</button>
+    </div>
+    <details class="field" id="options">
+      <summary>Advisor and tile colours</summary>
+      <label for="agent">Advisor</label>
+      <select id="agent"></select>
+      <p class="hint" id="agent-hint"></p>
+      <label class="check" id="all-agents-field" hidden><input type="checkbox" id="all-agents"> Show all trained agents</label>
+      <label>Tiles show</label>
+      <div class="seg" id="face-choice"></div>
+      <label>Colours: tap a number to match it to your set</label>
+      <div id="colors" class="colors"></div>
+      <button class="link" id="reset-colors">Back to the original colours</button>
+    </details>
+    <button class="primary wide go" id="to-hand">Next: my tiles</button>
+  </section>
+
+  <!-- the round and my tiles -->
+  <section id="screen-hand" class="screen" hidden>
+    <div id="round-field">
+      <h2>Which double starts?</h2>
+      <div id="round" class="round"></div>
+    </div>
+    <h2 id="hand-title">My tiles</h2>
+    <div id="hand-grid" class="hand-grid"></div>
+    <div class="foot">
+      <p id="hand-count"></p>
+      <button id="clear-hand">Clear</button>
+      <button class="primary go" id="hand-done"></button>
+    </div>
+  </section>
+
+  <!-- who holds the starting double -->
+  <section id="screen-start" class="screen" hidden>
+    <h2>Who started?</h2>
+    <p class="hint" id="start-hint"></p>
+    <div id="odd-one"></div>
+    <div id="starters" class="starters"></div>
+  </section>
+
+  <!-- the table -->
+  <section id="screen-table" class="screen" hidden>
+    <div class="col">
+      <div id="turn-banner" class="banner"></div>
+      <div id="action" class="panel"></div>
+    </div>
+    <div class="col">
+      <div id="lines" class="panel lines"></div>
+      <div id="my-hand" class="panel"></div>
+      <details class="panel" id="log-panel">
+        <summary>Moves <span class="muted" id="move-count"></span></summary>
+        <ol id="log" reversed></ol>
+        <p class="hint" id="saved-to"></p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<dialog id="counts">
+  <form method="dialog">
+    <h2>Tiles left in each hand</h2>
+    <div id="count-rows"></div>
+    <div class="foot">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button class="primary" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="alert" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

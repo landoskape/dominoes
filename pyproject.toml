@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dominoes"
+version = "1.0.0"
+description = "A dominoes game engine, rule-based and TD(lambda) agents, and an ELO league"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Andrew Landau" }]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "torch",
+    "matplotlib",
+    "tqdm",
+    "numba>=0.68.1",
+]
+
+[dependency-groups]
+dev = ["pytest", "black", "httpx", "ipykernel"]
+app = ["fastapi", "uvicorn", "pydantic"]
+
+[tool.uv]
+# `uv sync` installs both groups; skip one with e.g. `uv sync --no-group app`
+default-groups = ["dev", "app"]
+
+# CUDA 13.2 builds of torch on Windows and Linux; macOS gets the regular (CPU/MPS) build from PyPI
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.setuptools.packages.find]
+include = ["dominoes*", "experiments*"]
+
+[tool.setuptools.package-data]
+"dominoes.app" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.black]
+line-length = 150

@@ -9,5 +9,8 @@ directory). These analyses are meant to serve two general purposes:
      my family to be a part of a statistics experiment in good conscience...
 
 ## Does Table Position Matter? 
+Made with [`table_position.py`](../experiments/table_position.py)
+(`python experiments/table_position.py`).
+
 ![table position figure](media/tablePositionMatters.png)
 
